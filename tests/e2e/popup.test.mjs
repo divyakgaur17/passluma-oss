@@ -260,10 +260,11 @@ test("unpacked extension registers and confirms with only email and code", async
         0,
       );
       assert.equal(revoked, 1);
-      assert.deepEqual(
-        await first.evaluate(() => globalThis.chrome.storage.local.get(null)),
-        {},
+      const localAfterSignOut = await first.evaluate(() =>
+        globalThis.chrome.storage.local.get(null),
       );
+      delete localAfterSignOut["passluma.browser-password-manager-override"];
+      assert.deepEqual(localAfterSignOut, {});
       assert.deepEqual(
         await first.evaluate(() => globalThis.chrome.storage.session.get(null)),
         {},

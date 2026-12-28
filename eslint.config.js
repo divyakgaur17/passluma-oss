@@ -13,6 +13,7 @@ export default tseslint.config(
       "**/.wrangler/**",
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
+
       "**/dist/**",
       "**/.terraform/**",
       "**/node_modules/**",

@@ -270,7 +270,7 @@ describe("inline-autofill module compiles cleanly", () => {
       rememberPasswordInput(pwInput as unknown as HTMLInputElement);
       pwInput.type = "text";
       accountInput.value = "123456789012";
-      userInput.value = "alice";
+      userInput.value = "divyak";
       pwInput.value = "FirstPass#1";
 
       expect(

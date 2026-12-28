@@ -1766,24 +1766,33 @@ test(
       .waitFor();
     await wwwToolbar.close();
 
-    const streamSaved = await vault.evaluate(() =>
-      globalThis.chrome.runtime.sendMessage({
-        vault: {
-          action: "save-item",
-          plaintext: {
-            title: "Crunchyroll",
-            url: "https://crunchyroll.com",
-            additionalUrls: ["https://cross-action.example/login"],
-            username: "streamuser@example.test",
-            password: "StreamPass#2026!Vault",
-            notes: "",
-            favorite: false,
-            custom: [],
+    let streamSaved;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      streamSaved = await vault.evaluate(() =>
+        globalThis.chrome.runtime.sendMessage({
+          vault: {
+            action: "save-item",
+            plaintext: {
+              title: "Crunchyroll",
+              url: "https://crunchyroll.com",
+              additionalUrls: ["https://cross-action.example/login"],
+              username: "streamuser@example.test",
+              password: "StreamPass#2026!Vault",
+              notes: "",
+              favorite: false,
+              custom: [],
+            },
           },
-        },
-      }),
+        }),
+      );
+      if (!streamSaved?.busy) break;
+      await delay(100);
+    }
+    assert.equal(
+      streamSaved?.state,
+      "unlocked",
+      `save-item failed: ${JSON.stringify(streamSaved)}`,
     );
-    assert.equal(streamSaved.state, "unlocked");
 
     // 13. Inline page autofill (single-step, closed shadow DOM, two-step email-first, and cross-origin safety).
     stage = "inline-autofill";
