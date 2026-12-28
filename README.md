@@ -15,7 +15,7 @@ PassLuma is an open-source, zero-knowledge password manager built around client-
 - **Device-bound API authentication:** Online sessions use Cognito email OTP, ECDSA P-256 proof-of-possession (`DPoP`) device keys, and optional application-level TOTP step-up.
 - **End-to-end encrypted sharing:** P-256 ECDH + ECDSA (`SHA-256`) + HKDF-SHA256 + per-share AES-256-GCM keys with 60-digit Safety Codes and TOFU contact pinning ([ADR 0010](docs/decisions/0010-sharing-center-security-design.md)).
 - **Client-encrypted file attachments:** `"PLATT1"` AES-256-GCM blobs stored in private object storage with SHA-256 checksums and presigned URLs ([ADR 0011](docs/decisions/0011-encrypted-attachments-security-design.md)).
-- **Local-only password health:** Strength and reuse analysis runs locally using `@zxcvbn-ts` with zero third-party breach-API lookups.
+- **Local password health + optional breach check:** Strength and reuse analysis runs locally using `@zxcvbn-ts`. Optional breach detection uses Have I Been Pwned k-anonymity (`Add-Padding: true`), sending only a 5-character SHA-1 prefix (toggleable in Settings).
 - **Offline unlock:** Previously authorized browsers and mobile devices can unlock their cached encrypted vault offline with the master password.
 
 ## Repository Structure

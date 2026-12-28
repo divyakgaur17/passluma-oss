@@ -54,6 +54,7 @@ test("unpacked extension registers and confirms with only email and code", async
     "contextMenus",
     "offscreen",
     "clipboardWrite",
+    "privacy",
   ]);
   assert.deepEqual(manifest.host_permissions.sort(), [
     "https://*/*",

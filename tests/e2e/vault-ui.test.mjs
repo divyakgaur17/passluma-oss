@@ -1229,13 +1229,17 @@ test(
     stage = "toolbar-and-autofill";
     const cdp = await context.browser().newBrowserCDPSession();
     async function openToolbar() {
-      const { targetInfos } = await cdp.send("Target.getTargets", {
-        filter: [{ type: "tab" }],
-      });
-      const siteTarget = targetInfos.find(
-        (target) => target.url === site.url(),
-      );
-      assert.ok(siteTarget);
+      let siteTarget;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        const { targetInfos } = await cdp.send("Target.getTargets", {
+          filter: [{ type: "tab" }],
+        });
+        const currentUrl = site.url();
+        siteTarget = targetInfos.find((target) => target.url === currentUrl);
+        if (siteTarget) break;
+        await delay(100);
+      }
+      assert.ok(siteTarget, `No tab target found matching ${site.url()}`);
       const trigger = cdp.send("Extensions.triggerAction", {
         id: EXTENSION_ID,
         targetId: siteTarget.targetId,
