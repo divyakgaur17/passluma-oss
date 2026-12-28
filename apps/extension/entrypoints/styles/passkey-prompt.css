@@ -1,0 +1,48 @@
+:host,
+:host(:popover-open) {
+  all: initial !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  clip-path: none !important;
+  filter: none !important;
+  transform: none !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+}
+
+.pl-pk-frame-host {
+  all: initial !important;
+  position: fixed !important;
+  top: 8px !important;
+  right: 8px !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  clip-path: none !important;
+  z-index: 2147483647 !important;
+  pointer-events: none !important;
+}
+
+.pl-pk-frame-host[hidden] {
+  display: none !important;
+}
+
+.pl-pk-frame {
+  display: block;
+  width: 380px;
+  height: 210px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color-scheme: normal;
+  pointer-events: auto;
+}

@@ -1,0 +1,99 @@
+.pl-autofill-theme {
+  --picker-background: #1d1d1f;
+  --picker-surface: #272729;
+  --picker-hover: #2c2c2e;
+  --picker-active: #333336;
+  --picker-border: #3a3a3d;
+  --picker-text: #f5f5f7;
+  --picker-muted: #a1a1a6;
+  --picker-icon: #f5f5f7;
+  --picker-icon-outer: transparent;
+  --picker-icon-inner: #333336;
+  --picker-icon-fg: #ffffff;
+  --picker-icon-border: rgb(255 255 255 / 12%);
+  --picker-primary: #0071e3;
+  --picker-primary-ink: #ffffff;
+  --picker-accent: #2997ff;
+  --picker-focus: #2997ff;
+  --picker-input-focus: rgb(148 190 232 / 34%);
+  --picker-warning: #ff9f0a;
+  --picker-warning-bg: rgb(255 159 10 / 16%);
+  --picker-warning-border: rgb(255 159 10 / 34%);
+  --picker-warning-fg: #ffd080;
+  --picker-danger-bg: rgb(255 69 58 / 18%);
+  --picker-danger-border: rgb(255 69 58 / 34%);
+  --picker-danger-fg: #ff8e88;
+  --picker-radius: 12px;
+  --picker-motion: 120ms ease;
+  color-scheme: dark;
+}
+
+.pl-autofill-theme[data-theme="light"] {
+  --picker-background: #f5f5f7;
+  --picker-surface: #ffffff;
+  --picker-hover: #f0f0f2;
+  --picker-active: #e8e8ed;
+  --picker-border: #d2d2d7;
+  --picker-text: #1d1d1f;
+  --picker-muted: #6e6e73;
+  --picker-icon: #1d1d1f;
+  --picker-icon-outer: transparent;
+  --picker-icon-inner: #6e6e73;
+  --picker-icon-fg: #ffffff;
+  --picker-icon-border: rgb(29 29 31 / 10%);
+  --picker-primary: #0066cc;
+  --picker-primary-ink: #ffffff;
+  --picker-accent: #0066cc;
+  --picker-focus: #0071e3;
+  --picker-input-focus: rgb(0 102 204 / 35%);
+  --picker-warning: #b25000;
+  --picker-warning-bg: #fef3e6;
+  --picker-warning-border: #f3d19e;
+  --picker-warning-fg: #8a3d00;
+  --picker-danger-bg: #fdecee;
+  --picker-danger-border: #f5c2c7;
+  --picker-danger-fg: #b00012;
+  color-scheme: light;
+}
+
+@media (forced-colors: active) {
+  .pl-autofill-theme,
+  .pl-autofill-theme[data-theme="light"] {
+    --picker-background: Canvas;
+    --picker-surface: Canvas;
+    --picker-hover: ButtonFace;
+    --picker-active: Highlight;
+    --picker-border: ButtonBorder;
+    --picker-text: CanvasText;
+    --picker-muted: GrayText;
+    --picker-icon: ButtonText;
+    --picker-icon-outer: ButtonFace;
+    --picker-icon-inner: Canvas;
+    --picker-icon-fg: CanvasText;
+    --picker-icon-border: ButtonBorder;
+    --picker-primary: Highlight;
+    --picker-primary-ink: HighlightText;
+    --picker-accent: Highlight;
+    --picker-focus: Highlight;
+    --picker-input-focus: Highlight;
+    --picker-warning-bg: Canvas;
+    --picker-warning-border: CanvasText;
+    --picker-warning-fg: CanvasText;
+    --picker-danger-bg: Canvas;
+    --picker-danger-border: CanvasText;
+    --picker-danger-fg: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-autofill-theme {
+    --picker-motion: 0ms;
+  }
+}
+
+.pl-autofill-surface {
+  background: var(--picker-surface);
+  border: 1px solid var(--picker-border);
+  border-radius: var(--picker-radius);
+  color: var(--picker-text);
+}

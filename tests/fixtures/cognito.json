@@ -1,0 +1,7 @@
+{
+  "region": "ap-south-1",
+  "poolId": "ap-south-1_Synthetic",
+  "domainPrefix": "passluma-synthetic",
+  "clientId": "syntheticclient",
+  "profileEndpoint": "https://a123456789.execute-api.ap-south-1.amazonaws.com"
+}

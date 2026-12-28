@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "passluma-sync-hub",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-20",
+  "routes": [
+    {
+      "pattern": "sync.passluma.com",
+      "custom_domain": true
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "VAULT_SYNC_HUB",
+        "class_name": "VaultSyncHub"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["VaultSyncHub"]
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": false
+    }
+  }
+}

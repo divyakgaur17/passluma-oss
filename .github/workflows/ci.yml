@@ -1,0 +1,58 @@
+name: CI Checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm install --global pnpm@12.21.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm --filter @passluma/api package:profile
+      - run: pnpm --filter @passluma/api package:devices
+      - run: pnpm --filter @passluma/api package:account
+      - run: pnpm --filter @passluma/api package:inline-auth
+      - run: pnpm --filter @passluma/api package:trusted-browser
+      - run: pnpm --filter @passluma/api package:vault
+      - run: pnpm --filter @passluma/api package:share-link
+      - run: pnpm --filter @passluma/api package:email-auth
+      - run: pnpm --filter @passluma/api package:auth-email-message
+      - run: pnpm exec playwright install --with-deps --no-shell chromium
+      - run: pnpm test:browser
+      - name: Verify device sessions, account management, cloud vault, and sync with DynamoDB Local
+        env:
+          PASSLUMA_TEST_DYNAMODB: http://127.0.0.1:8000
+        run: |
+          docker run -d --rm --name passluma-device-test -p 127.0.0.1:8000:8000 \
+            amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86 \
+            -jar DynamoDBLocal.jar -inMemory -sharedDb
+          trap 'docker stop passluma-device-test' EXIT
+          curl --silent --show-error --max-time 3 --retry 12 --retry-delay 1 --retry-all-errors --output /dev/null "$PASSLUMA_TEST_DYNAMODB"
+          node --test services/api/device-access.integration.mjs
+          node --test services/api/account-management.integration.mjs
+          node --test services/api/vault.integration.mjs
+          node --test services/api/sync.integration.mjs
+          PASSLUMA_TEST_VAULT_SYNC=1 node --test services/api/vault.integration.mjs
+      - run: pnpm audit --audit-level=high
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.17.2
+      - run: terraform fmt -check -recursive infrastructure/terraform
+      - name: Scan source for secrets and Terraform misconfiguration
+        run: |
+          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb fs \
+            --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL \
+            --skip-dirs node_modules --skip-dirs .terraform --skip-dirs .git \
+            --skip-dirs .output --skip-dirs .wxt /src

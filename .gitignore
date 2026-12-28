@@ -1,0 +1,43 @@
+# Dependencies & package manager
+node_modules/
+.pnpm-store/
+
+# Build outputs & caches
+dist/
+build/
+.next/
+.output/
+.wxt/
+.expo/
+.wrangler/
+.hot-updater/
+coverage/
+*.tsbuildinfo
+
+# Local environment & secret files
+.env*
+!.env.example
+apps/extension/auth.local.json
+*.pem
+*.key
+*.jks
+*.p8
+*.p12
+*.mobileprovision
+*.crx
+*.secret
+
+# Infrastructure local state & private vars
+.terraform/
+*.tfstate*
+*.tfplan
+*.tfbackend
+*.tfvars
+*.tfvars.json
+.aws/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+temp/
+graphify-out/

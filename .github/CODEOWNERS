@@ -1,0 +1,9 @@
+# Default owners for review
+* @divyakgaur17
+
+# High-sensitivity security paths
+/packages/crypto/ @divyakgaur17
+/services/api/ @divyakgaur17
+/infrastructure/ @divyakgaur17
+/.github/ @divyakgaur17
+/SECURITY.md @divyakgaur17

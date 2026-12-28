@@ -1,0 +1,54 @@
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--picker-background);
+  overflow: hidden;
+}
+
+.pl-search-wrap {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  transition: border-color var(--picker-motion);
+}
+
+.pl-search-wrap:focus-within {
+  border-color: var(--picker-input-focus);
+}
+
+.pl-search-icon {
+  flex: none;
+  color: var(--picker-muted);
+}
+
+input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--picker-text);
+  font:
+    400 13.5px/1.35 "SF Pro Text",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    system-ui,
+    sans-serif;
+}
+
+input::placeholder {
+  color: var(--picker-muted);
+}
+
+input:focus {
+  outline: none;
+}

@@ -1,0 +1,33 @@
+packages:
+  - apps/*
+  - services/*
+  - packages/*
+
+allowBuilds:
+  esbuild: true
+
+minimumReleaseAgeExclude:
+  - expo-router@58.1.1
+  - expo-server@58.1.2
+  - '@hot-updater/plugin-insights@1.2.11'
+  - '@hot-updater/plugin-remote-config@1.2.11'
+  - '@hot-updater/protocol@1.2.11'
+  - '@hot-updater/react-native@1.2.11'
+  - '@hot-updater/android-helper@1.2.11'
+  - '@hot-updater/apple-helper@1.2.11'
+  - '@hot-updater/bsdiff@1.2.11'
+  - '@hot-updater/cli-tools@1.2.11'
+  - '@hot-updater/cloudflare@1.2.11'
+  - '@hot-updater/console@1.2.11'
+  - '@hot-updater/expo@1.2.11'
+  - '@hot-updater/plugin-api-keys@1.2.11'
+  - '@hot-updater/plugin-core@1.2.11'
+  - '@hot-updater/server@1.2.11'
+  - '@hot-updater/storage-s3@1.2.11'
+  - hot-updater@1.2.11
+
+overrides:
+  cross-spawn: '^7.1.1'
+  domutils: '^4.1.0'
+  css-what: '^8.1.0'
+  fast-xml-parser: '^5.12.1'

@@ -1,0 +1,34 @@
+{
+  "name": "@passluma/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsc && node dist/local.js",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "package:inline-auth": "esbuild src/handlers/inline-token-scopes.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/inline-token-scopes.cjs && cd dist && TZ=UTC touch -t 198001020000 inline-token-scopes.cjs && TZ=UTC zip -q -X - inline-token-scopes.cjs > inline-auth.zip.tmp && mv inline-auth.zip.tmp inline-auth.zip",
+    "package:trusted-browser": "esbuild src/handlers/trusted-browser.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 trusted-browser.cjs && TZ=UTC zip -q -X - trusted-browser.cjs > trusted-browser.zip.tmp && mv trusted-browser.zip.tmp trusted-browser.zip",
+    "package:email-auth": "esbuild src/handlers/email-auth.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 email-auth.cjs && TZ=UTC zip -q -X - email-auth.cjs > email-auth.zip.tmp && mv email-auth.zip.tmp email-auth.zip",
+    "package:profile": "esbuild src/handlers/profile.ts src/handlers/confirm-profile.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 profile.cjs confirm-profile.cjs && TZ=UTC zip -q -X - profile.cjs confirm-profile.cjs > profile.zip.tmp && mv profile.zip.tmp profile.zip",
+    "package:devices": "esbuild src/handlers/device-enrollment.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 device-enrollment.cjs && TZ=UTC zip -q -X - device-enrollment.cjs > devices.zip.tmp && mv devices.zip.tmp devices.zip",
+    "package:account": "esbuild src/handlers/account-management.ts src/handlers/account-deletion.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 account-management.cjs account-deletion.cjs && TZ=UTC zip -q -X - account-management.cjs account-deletion.cjs > account.zip.tmp && mv account.zip.tmp account.zip",
+    "package:vault": "esbuild src/handlers/vault.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 vault.cjs && TZ=UTC zip -q -X - vault.cjs > vault.zip.tmp && mv vault.zip.tmp vault.zip",
+    "package:share-link": "esbuild src/handlers/share-link.ts --bundle --platform=node --target=node24 --format=cjs --out-extension:.js=.cjs --outdir=dist && cd dist && TZ=UTC touch -t 198001020000 share-link.cjs && TZ=UTC zip -q -X - share-link.cjs > share-link.zip.tmp && mv share-link.zip.tmp share-link.zip",
+    "package:auth-email-message": "esbuild src/handlers/auth-email-message.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/auth-email-message.cjs && cd dist && TZ=UTC touch -t 198001020000 auth-email-message.cjs && TZ=UTC zip -q -X - auth-email-message.cjs > auth-email-message.zip.tmp && mv auth-email-message.zip.tmp auth-email-message.zip"
+  },
+  "dependencies": {
+    "@aws-crypto/client-node": "^5.0.2",
+    "@aws-sdk/client-cognito-identity-provider": "3.1176.0",
+    "@aws-sdk/client-dynamodb": "3.1176.0",
+    "@aws-sdk/client-kms": "3.1176.0",
+    "@aws-sdk/client-s3": "3.1176.0",
+    "@aws-sdk/client-sesv2": "3.1176.0",
+    "@aws-sdk/s3-request-presigner": "3.1176.0",
+    "@passluma/crypto": "workspace:*",
+    "jose": "^6.2.18"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

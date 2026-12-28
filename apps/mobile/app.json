@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "PassLuma",
+    "slug": "passluma",
+    "version": "1.0.4",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#13171B"
+    },
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.passluma.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#13171B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.passluma.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": [
+      "passluma",
+      "otpauth"
+    ],
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow PassLuma to scan 2FA and device pairing QR codes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID is strictly used to verify your identity and unlock your account."
+        }
+      ],
+      "expo-router",
+      "expo-sqlite",
+      "./plugins/with-passluma-autofill.cjs",
+      "react-native-quick-crypto",
+      [
+        "@hot-updater/expo",
+        {
+          "channel": "production",
+          "publicKeyPath": "./keys/hot-updater-public.pub"
+        }
+      ]
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+name: Feature Request
+description: Suggest an enhancement or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Security / privacy considerations
+      description: How does this affect zero-knowledge guarantees, permissions, or metadata exposure?

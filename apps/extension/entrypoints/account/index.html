@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/png" href="/icons/passluma-32.png" />
+    <script src="/theme-init.js"></script>
+    <title>PassLuma account</title>
+  </head>
+  <body class="min-h-dvh">
+    <div id="root">
+      <div class="pl-loader-screen">
+        <div class="pl-loader pl-loader--lg">
+          <span class="pl-loader-aura" aria-hidden="true"></span>
+          <progress
+            class="pl-loader-ring"
+            aria-label="Checking your account…"
+          ></progress>
+          <span class="pl-loader-mark" aria-hidden="true">
+            <img src="/icons/passluma-128.png" width="56" height="56" alt="" />
+            <span class="pl-loader-sheen"></span>
+          </span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

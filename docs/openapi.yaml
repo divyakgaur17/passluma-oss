@@ -1,0 +1,1514 @@
+---
+openapi: 3.1.0
+info:
+  title: PassLuma API
+  version: 1.0.0
+  description: Zero-knowledge account, device-bound authentication, cloud vault backup/recovery, and encrypted incremental/batch vault sync API under /api/v1. Supports production AWS deployment as well as local loopback/DynamoDB testing.
+servers:
+  - url: "/api/v1"
+paths:
+  "/health":
+    get:
+      summary: Service health
+      x-status: implemented
+      security: []
+      responses:
+        "200":
+          description: Service health
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Health"
+  "/auth/email/start":
+    post:
+      summary: Start passwordless email registration or sign-in without disclosing account existence
+      x-status: implemented
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailAuthStartRequest"
+      responses:
+        "200":
+          description: Verification code request accepted uniformly across registered and unregistered emails
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EmailAuthStartResponse"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Auth service or human-verification dependency unavailable
+  "/auth/email/verify":
+    post:
+      summary: Verify emailed OTP code and complete Cognito signup confirmation or passwordless challenge
+      x-status: implemented
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/EmailAuthVerifyRequest"
+      responses:
+        "200":
+          description: Verified tokens for account onboarding or sign-in completion
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/EmailAuthVerifyResponse"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Auth service unavailable
+  "/user/me":
+    get:
+      summary: Read own profile
+      x-status: deployed-development
+      x-required-scope: passluma/profile.read
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Read own profile
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Profile"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: Active account with authenticatorState disabled. Enrolled accounts are denied pending step-up support.
+    patch:
+      summary: Update permitted profile fields
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Update permitted profile fields
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Profile"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProfilePatch"
+    delete:
+      summary: Request account deletion
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "202":
+          description: Account deletion accepted. Eligible retries receive the original timestamps.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  [accountStatus, deletionRequestedAt, deletionScheduledFor]
+                properties:
+                  accountStatus: { const: deleting }
+                  deletionRequestedAt: { type: string, format: date-time }
+                  deletionScheduledFor: { type: string, format: date-time }
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "503":
+          description: Deletion status is unavailable or immediate shutdown needs a retry with the worker disabled.
+      x-authorization: Active device DPoP with recent reauthentication and fresh TOTP code if enrolled when first accepted
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/devices":
+    get:
+      summary: List registered devices
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: List registered devices and authenticator state
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [authenticatorState, currentDeviceId, devices]
+                properties:
+                  authenticatorState:
+                    { type: string, enum: [disabled, enrolled] }
+                  currentDeviceId:
+                    { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                  devices:
+                    type: array
+                    items:
+                      "$ref": "#/components/schemas/Device"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: Active device DPoP and step-up verification if enrolled
+  "/devices/register/challenge":
+    post:
+      summary: Prepare first-device enrollment
+      x-status: deployed-development
+      x-required-scope: passluma/devices.enroll
+      security:
+        - CognitoAccessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [x, y]
+              properties:
+                x: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                y: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+      responses:
+        "200":
+          description: Candidate challenge or active registration for this public key
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [challenge]
+                    properties:
+                      challenge:
+                        { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                  - "$ref": "#/components/schemas/FirstDeviceRegistration"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Device enrollment unavailable
+  "/devices/register":
+    post:
+      summary: Register the first device
+      x-status: deployed-development
+      x-required-scope: passluma/devices.enroll
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "201":
+          description: First device registered and challenge consumed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FirstDeviceRegistration"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "503":
+          description: Device enrollment unavailable
+      x-authorization: Recent account authentication and valid candidate signature
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Enrollment"
+  "/devices/session":
+    post:
+      summary: Open a session for a registered active device
+      x-status: implemented-local
+      x-required-scope: passluma/devices.enroll
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        "201":
+          description: Device-bound session opened
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [session, expiresAt, registration]
+                properties:
+                  session: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                  expiresAt: { type: integer, description: Unix seconds }
+                  registration: { type: string, enum: [first, additional] }
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Device service unavailable
+  "/devices/approval/request":
+    post:
+      summary: Request approval for the signing candidate key
+      x-status: implemented-local
+      x-required-scope: passluma/devices.enroll
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              maxProperties: 0
+      responses:
+        "200":
+          description: Pending pairing code issued or recovered
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pairing, expiresAt]
+                properties:
+                  pairing: { type: string, minLength: 66, maxLength: 66 }
+                  expiresAt: { type: integer, description: Unix seconds }
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Device service unavailable
+  "/devices/approval/confirm":
+    post:
+      summary: Approve the candidate identified by the transferred pairing code
+      x-status: implemented-local
+      x-required-scope: passluma/devices.enroll
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [session, pairing]
+              properties:
+                session: { type: string, minLength: 43, maxLength: 43 }
+                pairing: { type: string, minLength: 66, maxLength: 66 }
+      responses:
+        "201":
+          description: Candidate became active
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deviceId, deviceStatus]
+                properties:
+                  deviceId: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+                  deviceStatus: { type: string, const: active }
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "503":
+          description: Device service unavailable
+  "/devices/{deviceId}/revoke":
+    post:
+      summary: Revoke device
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "204":
+          description: Device revoked and active sessions invalidated
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: Active device DPoP with recent reauthentication and fresh TOTP code if enrolled
+      parameters:
+        - in: path
+          name: deviceId
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{43}$"
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/authenticator/enroll":
+    post:
+      summary: Start application-level TOTP enrollment
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Pending Base32 TOTP secret issued once
+  "/authenticator/confirm":
+    post:
+      summary: Confirm and activate application-level TOTP
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Authenticator enrolled
+  "/authenticator/verify":
+    post:
+      summary: Verify TOTP code for current session or sensitive operation
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Step-up grant issued
+  "/authenticator/disable":
+    post:
+      summary: Disable application-level TOTP
+      x-status: implemented-local
+      x-required-scope: passluma/account.manage
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Authenticator disabled and prior step-up grants invalidated
+  "/vault/initialize":
+    post:
+      summary: Initialize once
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "201":
+          description: Initialize once
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Vault"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: Active device DPoP and step-up verification if enrolled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/VaultInit"
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/vault":
+    get:
+      summary: Fetch wrapped vault metadata
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Fetch wrapped vault metadata
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Vault"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          description: Vault not initialized
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: Active device DPoP and step-up verification if enrolled
+  "/vault/key-envelope":
+    patch:
+      summary: Replace wrapped vault key
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Replace wrapped vault key
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Vault"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: Active device DPoP with recent reauthentication and step-up if enrolled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/Rewrap"
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/vault/rotate-key":
+    post:
+      summary: Rotate cloud vault encryption keyVersion across sync partitions
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Staged batch count or rotated vault metadata at keyVersion + 1
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [staged]
+                    properties:
+                      staged: { type: integer, minimum: 1, maximum: 20 }
+                  - "$ref": "#/components/schemas/Vault"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: Active device DPoP with recent reauthentication and step-up if enrolled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RotateKeyRequest"
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/vault/recovery-envelope":
+    post:
+      summary: Set, replace, or remove recovery envelope and verifier public key
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      responses:
+        "200":
+          description: Updated vault recovery metadata
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Vault"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: Active device DPoP with a current account session and step-up if enrolled
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/RecoveryUpdate"
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 16
+  "/vault/recovery/challenge":
+    post:
+      summary: Issue recovery challenge for total device loss
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Recovery challenge issued
+  "/vault/recovery/enroll":
+    post:
+      summary: Enroll replacement device using recovery key proof and candidate device signature
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "201":
+          description: Replacement device enrolled and wrapped vault returned
+  "/vault/browser/challenge":
+    post:
+      summary: Start sign-in on a fresh browser in the sync pilot
+      description: Requires fresh account verification and the enrolled authenticator when present. Returns a device-bound challenge and the vault's Argon2id salt and parameters.
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Browser challenge issued without a wrapped vault key
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+  "/vault/browser/enroll":
+    post:
+      summary: Verify candidate device and master-password proofs
+      description: Consumes the challenge and enrolls the browser after both proofs verify. Limits password proof attempts per account.
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "201":
+          description: Browser enrolled and wrapped vault returned
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "409":
+          "$ref": "#/components/responses/Error409"
+        "429":
+          "$ref": "#/components/responses/Error429"
+  "/vault/items":
+    get:
+      summary: Page encrypted items
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Page encrypted items
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Items"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: device
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+            minLength: 1
+    post:
+      summary: Create encrypted item
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "201":
+          description: Create encrypted item
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Item"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ItemWrite"
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 1
+  "/vault/items/{itemId}":
+    get:
+      summary: Read encrypted item
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Read encrypted item
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Item"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+      x-authorization: device
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+    put:
+      summary: Conditionally replace encrypted item
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Conditionally replace encrypted item
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Item"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ItemWrite"
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 1
+    delete:
+      summary: Conditionally tombstone item
+      x-status: design
+      security:
+        - CognitoAccessToken: []
+      responses:
+        "200":
+          description: Conditionally tombstone item
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Tombstone"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "429":
+          "$ref": "#/components/responses/Error429"
+        "409":
+          "$ref": "#/components/responses/Error409"
+      x-authorization: device
+      parameters:
+        - in: path
+          name: itemId
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - in: header
+          name: If-Match
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          description: Quoted expected record revision
+  "/sync/pull":
+    get:
+      summary: Read a paged encrypted snapshot or incremental change feed
+      x-status: implemented-local
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      description: >-
+        Omit the cursor to begin a full snapshot. Sign query_hash as the unpadded
+        base64url SHA-256 of the raw query string, including the empty string for
+        a first page. Stage snapshot pages until completion. The last snapshot
+        page returns the cursor for subsequent incremental pulls.
+      responses:
+        "200":
+          description: Snapshot or incremental page
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SyncPage"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          description: Sync disabled or vault unavailable
+        "409":
+          description: Snapshot changed or the server head is behind the cursor
+        "410":
+          description: Cursor or required feed history expired. Preserve local pending work before starting a snapshot.
+        "503":
+          description: Service unavailable
+      parameters:
+        - in: query
+          name: cursor
+          description: Opaque cursor from a previous page
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{1,384}[.][A-Za-z0-9_-]{43}$"
+  "/sync/push":
+    post:
+      summary: Commit one encrypted mutation or an atomic-checked batch of up to 20 mutations
+      x-status: implemented
+      x-required-scope: passluma/vault.access
+      security:
+        - CognitoAccessToken: []
+          DeviceProof: []
+      description: >-
+        Supports both single `{ mutation }` / bare `SyncMutation` payloads and batch
+        `{ mutations: SyncMutation[] }` payloads (1-20 unique itemId/mutationId entries,
+        max 2 MiB JSON). Device proof is verified once per request and authorization/replay
+        checks cover every item.
+      responses:
+        "200":
+          description: Accepted single mutation acknowledgement or batch acknowledgements
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - "$ref": "#/components/schemas/SyncAcknowledgement"
+                  - "$ref": "#/components/schemas/SyncBatchAcknowledgement"
+        "400":
+          "$ref": "#/components/responses/Error400"
+        "401":
+          "$ref": "#/components/responses/Error401"
+        "403":
+          "$ref": "#/components/responses/Error403"
+        "404":
+          description: Sync disabled or vault unavailable
+        "409":
+          description: Item revision, vault key, or idempotency conflict
+        "410":
+          description: Signed mutation submission time expired. Resync before issuing a new mutation.
+        "413":
+          description: Request payload exceeds 2 MiB limit
+        "503":
+          description: Temporary contention or service unavailability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - "$ref": "#/components/schemas/SyncMutation"
+                - "$ref": "#/components/schemas/SyncMutationBatch"
+components:
+  responses:
+    Error400:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error401:
+      description: Invalid access token
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error403:
+      description: Insufficient authorization
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error429:
+      description: Request throttled
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+    Error409:
+      description: Stale revision or idempotency key reused with a different request
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/Error"
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+      required:
+        - status
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: string
+          minLength: 1
+      required:
+        - error
+    Profile:
+      type: object
+      additionalProperties: false
+      properties:
+        accountStatus:
+          type: string
+          minLength: 1
+        createdAt:
+          type: string
+          minLength: 1
+        updatedAt:
+          type: string
+          minLength: 1
+      required:
+        - accountStatus
+        - createdAt
+        - updatedAt
+    ItemWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+          minLength: 1
+        expectedRevision:
+          type: integer
+          minimum: 0
+        envelope:
+          "$ref": "#/components/schemas/Envelope"
+      required:
+        - itemId
+        - expectedRevision
+        - envelope
+    Envelope:
+      type: object
+      description:
+        Versioned authenticated ciphertext. Exact wire fields, byte bounds
+        and allowed algorithms are subject to protocol review.
+      properties:
+        version:
+          type: integer
+          minimum: 0
+      required:
+        - version
+    Item:
+      type: object
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 0
+        envelope:
+          "$ref": "#/components/schemas/Envelope"
+      required:
+        - itemId
+        - revision
+        - envelope
+    Tombstone:
+      type: object
+      additionalProperties: false
+      properties:
+        itemId:
+          type: string
+          minLength: 1
+        revision:
+          type: integer
+          minimum: 0
+        deletedAt:
+          type: string
+          minLength: 1
+      required:
+        - itemId
+        - revision
+        - deletedAt
+    Items:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Item"
+        nextCursor:
+          type:
+            - string
+            - "null"
+      required:
+        - items
+        - nextCursor
+    Vault:
+      type: object
+      additionalProperties: false
+      properties:
+        vaultId:
+          type: string
+          minLength: 8
+        revision:
+          type: integer
+          minimum: 1
+        keyVersion:
+          type: integer
+          minimum: 1
+        keyEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        browserPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        browserSignInEligible:
+          type: boolean
+          const: true
+      required:
+        - vaultId
+        - revision
+        - keyVersion
+        - keyEnvelope
+    VaultInit:
+      type: object
+      additionalProperties: false
+      properties:
+        vaultId:
+          type: string
+          minLength: 8
+        keyVersion:
+          type: integer
+          const: 1
+        keyEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        browserPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+      required:
+        - vaultId
+        - keyEnvelope
+    Rewrap:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 1
+        keyVersion:
+          type: integer
+          minimum: 1
+        keyEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        browserPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+        recoveryEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+      required:
+        - expectedRevision
+    RotateKeyStageItem:
+      type: object
+      additionalProperties: false
+      required: [itemId, clientRevision, envelope]
+      properties:
+        itemId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        clientRevision: { type: integer, minimum: 1 }
+        envelope:
+          "$ref": "#/components/schemas/SyncEnvelope"
+    RotateKeyRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [phase, expectedRevision, keyVersion, rotationId, items]
+          properties:
+            phase: { type: string, const: stage }
+            expectedRevision: { type: integer, minimum: 1 }
+            keyVersion: { type: integer, minimum: 2 }
+            rotationId: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$" }
+            items:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                "$ref": "#/components/schemas/RotateKeyStageItem"
+        - type: object
+          additionalProperties: false
+          required:
+            [
+              phase,
+              expectedRevision,
+              keyVersion,
+              rotationId,
+              itemCount,
+              keyEnvelope,
+            ]
+          properties:
+            phase: { type: string, const: commit }
+            expectedRevision: { type: integer, minimum: 1 }
+            keyVersion: { type: integer, minimum: 2 }
+            rotationId: { type: string, pattern: "^[A-Za-z0-9_-]{16,64}$" }
+            itemCount: { type: integer, minimum: 0, maximum: 10000 }
+            keyEnvelope:
+              "$ref": "#/components/schemas/Envelope"
+            recoveryEnvelope:
+              "$ref": "#/components/schemas/Envelope"
+            recoveryPublicKey:
+              type: string
+              pattern: "^[A-Za-z0-9_-]{43}$"
+            disableRecovery:
+              type: boolean
+              const: true
+            browserPublicKey:
+              type: string
+              pattern: "^[A-Za-z0-9_-]{43}$"
+    RecoveryUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedRevision:
+          type: integer
+          minimum: 1
+        disable:
+          type: boolean
+          const: true
+        recoveryEnvelope:
+          "$ref": "#/components/schemas/Envelope"
+        recoveryPublicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{43}$"
+      required: [expectedRevision]
+      oneOf:
+        - required: [disable]
+          not:
+            anyOf:
+              - required: [recoveryEnvelope]
+              - required: [recoveryPublicKey]
+        - required: [recoveryEnvelope, recoveryPublicKey]
+          not:
+            required: [disable]
+    Device:
+      type: object
+      additionalProperties: false
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+        status:
+          type: string
+          enum: [active, revoked]
+        registration:
+          type: string
+          enum: [first, additional]
+        registeredAt:
+          type: string
+          minLength: 1
+        revokedAt:
+          type: string
+          minLength: 1
+      required:
+        - deviceId
+        - status
+        - registration
+        - registeredAt
+    Enrollment:
+      type: object
+      additionalProperties: false
+      required: [challenge, signature]
+      properties:
+        challenge: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+        signature:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{86}$"
+          description: Base64url ECDSA P-256 SHA-256 signature in IEEE P1363 format
+    FirstDeviceRegistration:
+      type: object
+      additionalProperties: false
+      required: [deviceId, deviceStatus]
+      properties:
+        deviceId: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+        deviceStatus: { const: active }
+    SyncEnvelope:
+      type: object
+      additionalProperties: false
+      required: [version, nonce, ciphertext]
+      properties:
+        version: { const: 1 }
+        nonce: { type: string, pattern: "^[A-Za-z0-9_-]{16}$" }
+        ciphertext:
+          {
+            type: string,
+            pattern: "^[A-Za-z0-9_-]+$",
+            minLength: 22,
+            maxLength: 87382,
+          }
+    SyncMutation:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          kind,
+          vaultId,
+          keyVersion,
+          mutationId,
+          submittedAt,
+          itemId,
+          expectedRevision,
+        ]
+      properties:
+        kind: { enum: [upsert, delete] }
+        vaultId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        keyVersion: { type: integer, minimum: 1 }
+        mutationId: { type: string, pattern: "^[A-Za-z0-9_-]{16,128}$" }
+        submittedAt: { type: integer, minimum: 1, description: Unix seconds }
+        itemId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        expectedRevision: { type: integer, minimum: 0 }
+        clientRevision: { type: integer, minimum: 1 }
+        envelope:
+          "$ref": "#/components/schemas/SyncEnvelope"
+      if:
+        properties:
+          kind: { const: upsert }
+      then:
+        required: [clientRevision, envelope]
+      else:
+        properties:
+          expectedRevision: { minimum: 1 }
+          clientRevision: false
+          envelope: false
+    EmailAuthStartRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        turnstileToken:
+          type: string
+          minLength: 1
+          maxLength: 4096
+    EmailAuthStartResponse:
+      type: object
+      additionalProperties: false
+      required: [email, codeSent]
+      properties:
+        email:
+          type: string
+          format: email
+        codeSent:
+          type: boolean
+          const: true
+    EmailAuthVerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [email, code]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        code:
+          type: string
+          pattern: "^[0-9]{6,8}$"
+    EmailAuthVerifyResponse:
+      type: object
+      additionalProperties: false
+      required: [accessToken, expiresIn, tokenType]
+      properties:
+        accessToken:
+          type: string
+        idToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          minimum: 1
+        tokenType:
+          type: string
+          const: Bearer
+    SyncMutationBatch:
+      type: object
+      additionalProperties: false
+      required: [mutations]
+      properties:
+        mutations:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            "$ref": "#/components/schemas/SyncMutation"
+    SyncAcknowledgement:
+      type: object
+      additionalProperties: false
+      required: [itemId, revision, sequence]
+      properties:
+        itemId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        revision: { type: integer, minimum: 1 }
+        sequence: { type: integer, minimum: 1 }
+    SyncBatchAcknowledgement:
+      type: object
+      additionalProperties: false
+      required: [acknowledgements]
+      properties:
+        acknowledgements:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            "$ref": "#/components/schemas/SyncAcknowledgement"
+    SyncChange:
+      type: object
+      additionalProperties: false
+      required: [kind, itemId, revision, sequence]
+      properties:
+        kind: { enum: [upsert, delete, fence] }
+        itemId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        revision: { type: integer, minimum: 1 }
+        sequence: { type: integer, minimum: 1 }
+        keyVersion: { type: integer, minimum: 1 }
+        clientRevision: { type: integer, minimum: 1 }
+        envelope:
+          "$ref": "#/components/schemas/SyncEnvelope"
+        deletedAt: { type: integer, minimum: 1, description: Unix seconds }
+      if:
+        properties:
+          kind: { const: upsert }
+      then:
+        required: [keyVersion, clientRevision, envelope]
+        properties:
+          deletedAt: false
+      else:
+        properties:
+          keyVersion: false
+          clientRevision: false
+          envelope: false
+        if:
+          properties:
+            kind: { const: delete }
+        then:
+          required: [deletedAt]
+        else:
+          properties:
+            deletedAt: false
+    SyncPage:
+      type: object
+      additionalProperties: false
+      required: [vaultId, mode, head, changes, nextCursor, hasMore]
+      properties:
+        vaultId: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+        keyVersion: { type: integer, minimum: 1 }
+        mode: { enum: [snapshot, changes] }
+        head: { type: integer, minimum: 0 }
+        changes:
+          type: array
+          maxItems: 10
+          items:
+            "$ref": "#/components/schemas/SyncChange"
+        nextCursor: { type: string, minLength: 1 }
+        hasMore: { type: boolean }
+    ProfilePatch:
+      type: object
+      description:
+        Editable fields require a product decision. Identity and account
+        status are server-owned.
+  securitySchemes:
+    DeviceProof:
+      type: apiKey
+      in: header
+      name: DPoP
+      description: ES256 DPoP proof bound to the Cognito token, method, destination and SHA-256 body_hash. See the Phase 2 device decision for replay limits and session checks.
+    CognitoAccessToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

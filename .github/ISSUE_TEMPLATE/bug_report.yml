@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a non-security bug in PassLuma
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Security issue?** Stop and report it privately via Security → Advisories instead of opening a public issue."
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Chrome extension (`apps/extension`)
+        - Mobile app (`apps/mobile`)
+        - Crypto / Vault Core (`packages/`)
+        - API / Sync (`services/`)
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Never include real passwords, recovery phrases, tokens, or personal vault data.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version / OS / Browser or Device
+      placeholder: e.g., Extension 1.1.2, Chrome 131, macOS 15
+    validations:
+      required: true

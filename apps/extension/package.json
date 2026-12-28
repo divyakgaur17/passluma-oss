@@ -1,0 +1,36 @@
+{
+  "name": "@passluma/extension",
+  "version": "1.1.2",
+  "private": true,
+  "type": "module",
+  "description": "Zero-knowledge password manager with client-side Argon2id and AES-GCM encryption, browser approval, and encrypted cloud sync.",
+  "scripts": {
+    "dev": "wxt -b chrome",
+    "build": "wxt build -b chrome",
+    "typecheck": "wxt prepare && tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cognito-identity-provider": "^3.1176.0",
+    "@fontsource/inter": "^5.3.0",
+    "@hookform/resolvers": "^7.0.9",
+    "@passluma/crypto": "workspace:*",
+    "@passluma/ui": "workspace:*",
+    "@passluma/vault-core": "workspace:*",
+    "lucide-react": "^1.79.0",
+    "oauth4webapi": "^3.8.9",
+    "qrcode.react": "4.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-hook-form": "^7.92.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@wxt-dev/module-react": "^1.2.2",
+    "tailwindcss": "^4.3.5",
+    "wxt": "^0.21.5"
+  }
+}

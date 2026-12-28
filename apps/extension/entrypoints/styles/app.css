@@ -1,0 +1,86 @@
+@layer reset, theme, base, components, utilities;
+
+@import "@fontsource/inter/latin-400.css";
+@import "@fontsource/inter/latin-500.css";
+@import "@fontsource/inter/latin-600.css";
+@import "@fontsource/inter/latin-700.css";
+@import "tailwindcss";
+@source "../../../../packages/ui/src";
+@source "../";
+@import "@passluma/ui/styles";
+
+@layer components {
+  .pl-loader-sheen {
+    mask-image: url("/icons/passluma-128.png");
+    -webkit-mask-image: url("/icons/passluma-128.png");
+  }
+
+  .pl-action-toast-layer {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .pl-action-toast-viewport {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5rem;
+    max-width: min(24rem, calc(100vw - 2rem));
+    pointer-events: none;
+  }
+
+  .pl-action-toast-layer .astryx-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.625rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border-interactive, var(--border));
+    background-color: var(--surface-elevated, var(--surface));
+    color: var(--text-primary);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+    pointer-events: none;
+  }
+
+  .pl-action-toast-layer .astryx-toast[data-type="error"] {
+    border-color: var(--danger);
+    background-color: var(--status-danger-surface, var(--surface-elevated));
+    color: var(--danger);
+  }
+
+  .pl-action-toast-body {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .pl-action-toast-layer .astryx-toast-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: 0.25rem;
+    background: transparent;
+    color: inherit;
+    opacity: 0.75;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .pl-action-toast-layer .astryx-toast-close:hover {
+    opacity: 1;
+  }
+}

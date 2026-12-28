@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased
+
+- Implemented Phase 4 password management UI and shared packages: added `@passluma/vault-core` (Web Crypto rejection-sampled password generator, strength scorer, XSS-safe origin matcher, deterministic local monogram site avatars, indexed search/sort benchmarked at 1,000 items, and Zod schemas), `@passluma/ui` (Tailwind CSS v4 + shadcn/ui-pattern components, adaptive light/dark theme tokens with OS default + manual override, native `<dialog>` delete confirmation, and Lucide icons), upgraded `vault.html`, `popup.html`, and `account.html` with full credential CRUD, favorites/site filtering, inline/standalone password generator, configurable worker auto-lock & clipboard auto-clear, encrypted backup file export/import, keyboard shortcuts, and Playwright browser UI tests while preserving MV3 `script-src 'self'` CSP and `["identity", "storage"]` permissions.
+- Implemented Phase 3 encrypted vault protocol, shared `@passluma/crypto` package (Argon2id parameter bounds, v1/v2 key envelopes, HKDF-SHA-256 + Ed25519 zero-exposure recovery proof, AES-256-GCM record envelopes with 1,000,000 per-keyVersion nonce budget, bounded authenticated backup export/import, and frozen test vectors), opt-in `passluma-dev-vault` Lambda (`enable_vault_api`, six `passluma/vault.access` routes), extension encrypted vault transfer, local encrypted IndexedDB credential storage, total-device-loss recovery, and Chromium + DynamoDB Local integration tests.
+- Deployed and live-verified Phase 2 account management (`account-management.tfplan`) in Mumbai development (KMS-backed TOTP step-up, device listing/revocation, and unauthenticated route checks; `DELETE /api/v1/user/me` verified locally).
+- Implemented Phase 2 application-level TOTP authenticator step-up (KMS-encrypted secrets, atomic time-step replay prevention, 5-attempt lockout, generation invalidation), device listing and atomic revocation (`device_revoked` local vault cache purge), and idempotent account deletion (`DELETE /api/v1/user/me` with Cognito global sign-out/disable), backed by [decision 0003](docs/decisions/0003-authenticator-devices-and-deletion.md), Terraform configuration (`enable_account_management`), unit tests, and DynamoDB Local multi-user Chromium integration tests.
+- Deployed device-bound sessions and additional-browser approval (`device-sessions.tfplan`) in Mumbai development and verified live two-browser pairing and offline password-only vault unlock.
+- Implemented the first passwordless account flow and its browser and protocol tests. Added the development Cognito configuration and a separate Terraform bootstrap for state storage and account-wide budget alerts.
+
+- Revised the sign-in specification to use passwordless email verification and a single local vault master password. Updated recovery, device authorization and offline-unlock acceptance criteria.
+
+- Set up the TypeScript workspace, Chrome MV3 popup, local health API, Terraform environment roots and pull request checks.
+- Documented the architecture, proposed API, cryptographic design, threat model and phase acceptance checks.
