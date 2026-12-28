@@ -1453,6 +1453,7 @@ export default defineBackground(() => {
     force = false,
   ) {
     if (unlocked !== vault || vault.expiresAt <= Date.now()) return;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
     void Promise.resolve(
       browser.alarms?.create?.(BREACH_CHECK_ALARM, {
         periodInMinutes: 60,

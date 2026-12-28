@@ -182,7 +182,8 @@ export function accountSession(config: AuthConfig) {
   }
   // All account pages share this origin lock, including pages opened during refresh.
   async function currentCredentials() {
-    const session = await read();
+    const stored = (await storage.get(key))[key] as OnlineSession | undefined;
+    const session = stored ?? (await restoreAccount().catch(() => undefined));
     if (!session) return null;
     const now = Date.now();
     if (
@@ -191,8 +192,7 @@ export function accountSession(config: AuthConfig) {
         session.trustedBrowser === config.trustedBrowserClientId)
     ) {
       if (session.expiresAt > now) {
-        const data = await storage.get(key);
-        if (!data[key]) {
+        if (!stored) {
           await storage.set({ [key]: session });
         } else if (backfilledSessionId !== session.sessionId) {
           backfilledSessionId = session.sessionId;
@@ -626,12 +626,14 @@ export function accountSession(config: AuthConfig) {
     deleteAccount: (sessionId: string, totpCode?: string) =>
       withManage(sessionId, async (api) => {
         const result = await api.deleteAccount(totpCode);
-        await forgetRememberedAccount();
-        await clearOfflineAccountHint(key).catch(() => { });
-        await clearVaultAccountEmail().catch(() => { });
-        await storage.remove(key);
-        await storage.remove(freshKey);
-        backfilledSessionId = undefined;
+        await navigator.locks.request(key, async () => {
+          await forgetRememberedAccount();
+          await clearOfflineAccountHint(key).catch(() => { });
+          await clearVaultAccountEmail().catch(() => { });
+          await storage.remove(key);
+          await storage.remove(freshKey);
+          backfilledSessionId = undefined;
+        });
         notifyAccountChange();
         return result;
       }),

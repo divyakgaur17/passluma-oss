@@ -545,7 +545,7 @@ test(
       const drawer = page.locator(".vault-login-drawer[open]");
       if (await drawer.count())
         await drawer
-          .getByRole("button", { name: "Close login panel", exact: true })
+          .getByRole("button", { name: "Close", exact: true })
           .click();
       await page.getByRole("button", { name: "Logins", exact: true }).click();
       await page.locator("[data-login-row]").first().click();
@@ -557,7 +557,8 @@ test(
       assert.equal(await password.getAttribute("type"), "text");
       assert.equal(await password.inputValue(), secretValue);
       await page
-        .getByRole("button", { name: "Close login panel", exact: true })
+        .locator(".vault-login-drawer[open]")
+        .getByRole("button", { name: "Close", exact: true })
         .click();
     }
     async function waitForQueue(page, count) {

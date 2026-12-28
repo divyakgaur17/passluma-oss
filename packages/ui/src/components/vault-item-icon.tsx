@@ -199,9 +199,11 @@ export function VaultItemIcon({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const styles = sizeStyles[size];
 
+  const isOffline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
   const resolvedFavicon =
     faviconSrc ??
-    (effectiveRichIcons && type === "LOGIN" && url
+    (effectiveRichIcons && !isOffline && type === "LOGIN" && url
       ? buildRichIconUrl(url)
       : undefined);
 
