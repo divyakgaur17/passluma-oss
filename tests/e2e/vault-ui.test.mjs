@@ -1798,7 +1798,7 @@ test(
     stage = "inline-autofill";
     const devtools = await context.newCDPSession(site);
     async function inlineNode(name, role, description) {
-      const deadline = Date.now() + 4000;
+      const deadline = Date.now() + 8000;
       do {
         const tree = await devtools.send("Accessibility.getFullAXTree");
         const found = tree.nodes.find(

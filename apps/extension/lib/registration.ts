@@ -63,7 +63,7 @@ export function registrationError(error: unknown) {
     case "TooManyRequestsException":
       return "Too many attempts. Wait a few minutes before trying again.";
     case "UsernameExistsException":
-      return "If this email needs confirmation, check your inbox or choose ‘I have a code’. Otherwise, sign in.";
+      return "If you already have an account with this email, sign in to receive a verification code.";
     case "EmailInvalidException":
       return "Enter a valid email address and try again.";
     case "AccountDisabledException":

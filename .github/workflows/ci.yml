@@ -5,10 +5,14 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
-  check:
+  unit-and-security:
+    name: Unit, Build & Security Scans
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -20,17 +24,78 @@ jobs:
       - run: npm install --global pnpm@12.21.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: pnpm --filter @passluma/api package:profile
-      - run: pnpm --filter @passluma/api package:devices
-      - run: pnpm --filter @passluma/api package:account
-      - run: pnpm --filter @passluma/api package:inline-auth
-      - run: pnpm --filter @passluma/api package:trusted-browser
-      - run: pnpm --filter @passluma/api package:vault
-      - run: pnpm --filter @passluma/api package:share-link
-      - run: pnpm --filter @passluma/api package:email-auth
-      - run: pnpm --filter @passluma/api package:auth-email-message
+      - run: |
+          for pkg in profile devices account inline-auth trusted-browser vault share-link email-auth auth-email-message; do
+            pnpm --filter @passluma/api "package:$pkg"
+          done
+      - run: pnpm audit --audit-level=high
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
+        with:
+          terraform_version: 1.17.2
+      - run: terraform fmt -check -recursive infrastructure/terraform
+      - name: Scan source for secrets and Terraform misconfiguration
+        run: |
+          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb fs \
+            --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL \
+            --skip-dirs node_modules --skip-dirs .terraform --skip-dirs .git \
+            --skip-dirs .output --skip-dirs .wxt /src
+
+  browser-e2e:
+    name: Browser E2E (Shard ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm install --global pnpm@12.21.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
       - run: pnpm exec playwright install --with-deps --no-shell chromium
-      - run: pnpm test:browser
+      - name: Run Browser E2E Shard ${{ matrix.shard }}
+        run: |
+          if [ "${{ matrix.shard }}" = "1" ]; then
+            node --test --test-concurrency=1 \
+              tests/e2e/account-lifecycle.test.mjs \
+              tests/e2e/device-key.test.mjs \
+              tests/e2e/notifications.test.mjs \
+              tests/e2e/phase1-vault.test.mjs \
+              tests/e2e/phase3-features.test.mjs \
+              tests/e2e/sync-queue.test.mjs
+          else
+            node --test --test-concurrency=1 \
+              tests/e2e/passkeys.test.mjs \
+              tests/e2e/password-replace-and-popup-detail.test.mjs \
+              tests/e2e/phase2-features.test.mjs \
+              tests/e2e/popup.test.mjs \
+              tests/e2e/recovery-ui.test.mjs \
+              tests/e2e/vault-ui.test.mjs
+          fi
+
+  dynamodb-integration:
+    name: DynamoDB Local Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm install --global pnpm@12.21.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps --no-shell chromium
       - name: Verify device sessions, account management, cloud vault, and sync with DynamoDB Local
         env:
           PASSLUMA_TEST_DYNAMODB: http://127.0.0.1:8000
@@ -45,14 +110,19 @@ jobs:
           node --test services/api/vault.integration.mjs
           node --test services/api/sync.integration.mjs
           PASSLUMA_TEST_VAULT_SYNC=1 node --test services/api/vault.integration.mjs
-      - run: pnpm audit --audit-level=high
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd
-        with:
-          terraform_version: 1.17.2
-      - run: terraform fmt -check -recursive infrastructure/terraform
-      - name: Scan source for secrets and Terraform misconfiguration
+
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [unit-and-security, browser-e2e, dynamodb-integration]
+    steps:
+      - name: Verify all required jobs succeeded
         run: |
-          docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb fs \
-            --scanners secret,misconfig --exit-code 1 --severity HIGH,CRITICAL \
-            --skip-dirs node_modules --skip-dirs .terraform --skip-dirs .git \
-            --skip-dirs .output --skip-dirs .wxt /src
+          if [ "${{ needs.unit-and-security.result }}" != "success" ] || \
+             [ "${{ needs.browser-e2e.result }}" != "success" ] || \
+             [ "${{ needs.dynamodb-integration.result }}" != "success" ]; then
+            echo "One or more required CI jobs failed."
+            exit 1
+          fi
+          echo "All CI checks passed."

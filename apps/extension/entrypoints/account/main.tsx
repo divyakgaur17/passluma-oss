@@ -811,17 +811,6 @@ function Account() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
             <div className="flex flex-wrap items-center gap-1">
-              {screen === "register" && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => navigate("confirm")}
-                >
-                  I have a code
-                </Button>
-              )}
               {(screen === "confirm" || screen === "signincode") && (
                 <>
                   <Button
