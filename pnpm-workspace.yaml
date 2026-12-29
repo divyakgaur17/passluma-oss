@@ -33,3 +33,4 @@ overrides:
   fast-xml-parser: '^5.12.1'
   node-forge: '^1.5.0'
   hono: '^4.13.26'
+  minimatch: '^11.0.10'
