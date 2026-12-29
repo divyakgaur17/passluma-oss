@@ -5,6 +5,7 @@ import {
   extractSecondaryFieldLabel,
   isEditableVisibleInput,
   isLoginErrorVisible,
+  isNoopJsFormAction,
   recordPasswordMutations,
   rememberPasswordInput,
 } from "../lib/inline-autofill";
@@ -204,7 +205,7 @@ export default defineContentScript({
       const rawDest = button?.hasAttribute("formaction")
         ? button.formAction
         : action;
-      if (typeof rawDest === "string" && rawDest) {
+      if (typeof rawDest === "string" && rawDest && !isNoopJsFormAction(rawDest)) {
         const destination = parsePageUrl(rawDest);
         if (destination?.protocol !== "https:" || destination.origin !== origin) {
           return false;

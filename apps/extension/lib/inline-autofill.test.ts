@@ -89,6 +89,117 @@ describe("inline-autofill module compiles cleanly", () => {
     }
   });
 
+  test("isSafeLoginForm allows React 19 server-action sentinels while blocking arbitrary javascript: actions", async () => {
+    const { isSafeLoginForm, isNoopJsFormAction } = await import(
+      "./inline-autofill.js"
+    );
+    const prevForm = (globalThis as Record<string, unknown>).HTMLFormElement;
+    class StubForm {
+      constructor(
+        private _action: string,
+        private attrs: Record<string, string> = {},
+      ) {}
+      get action() {
+        return this._action;
+      }
+      getAttribute(name: string) {
+        return this.attrs[name.toLowerCase()] ?? null;
+      }
+    }
+    (globalThis as Record<string, unknown>).HTMLFormElement = StubForm;
+    try {
+      const makeDoc = (buttons: unknown[] = []) =>
+        ({ querySelectorAll: () => buttons }) as unknown as Document;
+
+      const allowedActions = [
+        "javascript:",
+        "javascript:void(0)",
+        "javascript:void 0;",
+        "javascript:false",
+        "javascript:return false;",
+        "javascript:throw new Error('React form unexpectedly submitted.')",
+        'javascript:throw new Error("React form unexpectedly submitted.")',
+        "javascript:throw%20new%20Error(%27React%20form%20unexpectedly%20submitted.%27)",
+        "javascript:throw new Error('A React form was unexpectedly submitted. If you called form.submit() manually, consider using form.requestSubmit() instead. If you\\'re trying to use event.stopPropagation() in a submit event handler, consider also calling event.preventDefault().')",
+        'javascript:throw new Error("A React form was unexpectedly submitted. If you\'re trying to use event.stopPropagation().")',
+      ];
+      for (const action of allowedActions) {
+        expect(isNoopJsFormAction(action)).toBe(true);
+        const form = new StubForm(action);
+        expect(
+          isSafeLoginForm(
+            { form } as unknown as HTMLInputElement,
+            "https://id.paddle.com",
+            "https://id.paddle.com/?client_id=client_01",
+            makeDoc(),
+          ),
+        ).toBe(true);
+      }
+
+      const reactSubmitButton = {
+        form: new StubForm("https://id.paddle.com/login"),
+        type: "submit",
+        formAction:
+          "javascript:throw new Error('React form unexpectedly submitted.')",
+        hasAttribute: (n: string) => n === "formaction",
+        getAttribute: () => null,
+      };
+      expect(
+        isSafeLoginForm(
+          { form: reactSubmitButton.form } as unknown as HTMLInputElement,
+          "https://id.paddle.com",
+          "https://id.paddle.com/",
+          makeDoc([reactSubmitButton]),
+        ),
+      ).toBe(true);
+
+      const rejectedActions = [
+        "javascript:alert(1)",
+        "javascript:fetch('https://evil.example')",
+        "javascript:throw new Error('React form unexpectedly submitted.');alert(1)",
+        "javascript:throw new Error('React form unexpectedly submitted.' + document.cookie)",
+        "javascript:throw new Error('A React form was unexpectedly submitted.');fetch('//evil.example')",
+        "javascript:throw%20new%20Error(%27React%20form%20unexpectedly%20submitted.%27)%3Balert(1)",
+        "javascript:throw new Error('Unrelated message')",
+        "javascript:throw new Error('A React form was unexpectedly submitted.\n');",
+        "javascript:alert(1)%E0%A4%A",
+        "https://evil.example/submit",
+        "http://id.paddle.com/login",
+      ];
+      for (const action of rejectedActions) {
+        const form = new StubForm(action);
+        expect(
+          isSafeLoginForm(
+            { form } as unknown as HTMLInputElement,
+            "https://id.paddle.com",
+            "https://id.paddle.com/",
+            makeDoc(),
+          ),
+        ).toBe(false);
+      }
+
+      // GET method must remain rejected even with a React sentinel action.
+      const getReactForm = new StubForm(
+        "javascript:throw new Error('React form unexpectedly submitted.')",
+        { method: "get" },
+      );
+      expect(
+        isSafeLoginForm(
+          { form: getReactForm } as unknown as HTMLInputElement,
+          "https://id.paddle.com",
+          "https://id.paddle.com/",
+          makeDoc(),
+        ),
+      ).toBe(false);
+    } finally {
+      if (prevForm === undefined) {
+        delete (globalThis as Record<string, unknown>).HTMLFormElement;
+      } else {
+        (globalThis as Record<string, unknown>).HTMLFormElement = prevForm;
+      }
+    }
+  });
+
   test("recordPasswordMutations ignores non-form attribute/childList noise and triggers on input/container mutations", async () => {
     const { recordPasswordMutations } = await import("./inline-autofill.js");
     const prevEl = (globalThis as Record<string, unknown>).Element;

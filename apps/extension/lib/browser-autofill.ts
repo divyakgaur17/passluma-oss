@@ -235,7 +235,22 @@ function inspectLogin(
     }
     return true;
   }
+  // Keep in sync with isNoopJsFormAction in inline-autofill.ts (serialized for executeScript).
+  const noopJsActionRe =
+    /^javascript:\s*(?:void\s*\(\s*0\s*\)|void\s+0|false|return\s+false|throw\s+new\s+Error\s*\(\s*(?:'(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\'|[^'"\\\r\n])*)'|"(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\"|[^"\\\r\n])*)")\s*\))?\s*;?\s*$/i;
+  function isNoopJsAction(destination: string): boolean {
+    const trimmed = destination.trim();
+    if (!/^javascript:/i.test(trimmed)) return false;
+    let decoded = trimmed;
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch {
+      // Keep raw string when percent-encoding is malformed.
+    }
+    return noopJsActionRe.test(trimmed) || noopJsActionRe.test(decoded);
+  }
   function sameOrigin(destination: string) {
+    if (isNoopJsAction(destination)) return true;
     try {
       const url = new URL(destination, document.baseURI);
       return url.protocol === location.protocol && url.origin === origin;
@@ -746,7 +761,22 @@ function inspectSensitiveForm(
     HTMLFormElement.prototype,
     "action",
   )?.get;
+  // Keep in sync with isNoopJsFormAction in inline-autofill.ts (serialized for executeScript).
+  const noopJsActionRe =
+    /^javascript:\s*(?:void\s*\(\s*0\s*\)|void\s+0|false|return\s+false|throw\s+new\s+Error\s*\(\s*(?:'(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\'|[^'"\\\r\n])*)'|"(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\"|[^"\\\r\n])*)")\s*\))?\s*;?\s*$/i;
+  function isNoopJsAction(destination: string): boolean {
+    const trimmed = destination.trim();
+    if (!/^javascript:/i.test(trimmed)) return false;
+    let decoded = trimmed;
+    try {
+      decoded = decodeURIComponent(trimmed);
+    } catch {
+      // Keep raw string when percent-encoding is malformed.
+    }
+    return noopJsActionRe.test(trimmed) || noopJsActionRe.test(decoded);
+  }
   function sameOriginHttps(destination: string): boolean {
+    if (isNoopJsAction(destination)) return location.protocol === "https:";
     try {
       const url = new URL(destination, document.baseURI);
       return url.protocol === "https:" && url.origin === frameOrigin;

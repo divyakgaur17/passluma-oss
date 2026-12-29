@@ -12,6 +12,7 @@ import type { MobileVaultEntry } from "./vault-helpers";
 
 const INDEX_FILENAME = "autofill-index.json";
 const CATALOG_FILENAME = "autofill-catalog.json";
+const CATALOG_ENC_FILENAME = "autofill-catalog.enc";
 const CARDS_PROFILES_FILENAME = "autofill-cards-profiles.json";
 const PREFS_FILENAME = "autofill-prefs.json";
 const IOS_APP_GROUP = "group.com.passluma.app";
@@ -51,6 +52,7 @@ export type PendingPasskeySave = {
 };
 
 type PassLumaIosAutofillNative = {
+  saveEncryptedAutofillCatalog?: (catalogJson: string) => Promise<boolean>;
   syncAutofillCredentials?: (entriesJson: string) => Promise<boolean>;
   clearAutofillCredentials?: () => Promise<boolean>;
   drainPendingAutofillSaves?: () => Promise<string>;
@@ -109,16 +111,18 @@ async function runSyncAutofillIndex(
   entries: readonly MobileVaultEntry[],
   options?: { showRichIcons?: boolean },
 ): Promise<void> {
-  const index = buildAutofillIndex(entries);
-  const indexJson = JSON.stringify(index);
-  if (indexJson !== lastIndexJson) {
-    const indexFile = resolveSharedFile(INDEX_FILENAME);
-    if (indexFile) {
-      try {
-        await indexFile.write(indexJson);
-        lastIndexJson = indexJson;
-      } catch {
-        // Non-fatal: app group may be unavailable in unprovisioned local builds
+  if (Platform.OS !== "ios") {
+    const index = buildAutofillIndex(entries);
+    const indexJson = JSON.stringify(index);
+    if (indexJson !== lastIndexJson) {
+      const indexFile = resolveSharedFile(INDEX_FILENAME);
+      if (indexFile) {
+        try {
+          await indexFile.write(indexJson);
+          lastIndexJson = indexJson;
+        } catch {
+          // Non-fatal: app group may be unavailable in unprovisioned local builds
+        }
       }
     }
   }
@@ -141,23 +145,37 @@ async function runSyncAutofillIndex(
       }
     }
 
+    const mod = (
+      NativeModules as { PassLumaClipboard?: PassLumaIosAutofillNative }
+    ).PassLumaClipboard;
+
     const catalog = buildIosAutofillCatalog(entries, options);
     const catalogJson = JSON.stringify(catalog);
     if (catalogJson !== lastCatalogJson) {
-      const catalogFile = resolveSharedFile(CATALOG_FILENAME);
-      if (catalogFile) {
+      if (mod?.saveEncryptedAutofillCatalog) {
+        // F-05: Persist AES-256-GCM encrypted catalog (`autofill-catalog.enc`) via native
+        // CryptoKit + App Group Keychain key and purge legacy plaintext catalog/index files.
         try {
-          await catalogFile.write(catalogJson);
-          lastCatalogJson = catalogJson;
+          const ok = await mod.saveEncryptedAutofillCatalog(catalogJson);
+          if (ok) {
+            lastCatalogJson = catalogJson;
+          }
         } catch {
-          // Non-fatal
+          // Non-fatal on unprovisioned simulator builds
+        }
+      } else {
+        const catalogFile = resolveSharedFile(CATALOG_FILENAME);
+        if (catalogFile) {
+          try {
+            await catalogFile.write(catalogJson);
+            lastCatalogJson = catalogJson;
+          } catch {
+            // Non-fatal
+          }
         }
       }
     }
 
-    const mod = (
-      NativeModules as { PassLumaClipboard?: PassLumaIosAutofillNative }
-    ).PassLumaClipboard;
     if (mod?.syncAutofillCredentials) {
       const byId = new Map<string, MobileVaultEntry>();
       for (const e of entries) byId.set(e.id, e);
@@ -502,6 +520,7 @@ export async function clearAutofillIndex(): Promise<void> {
   lastCardsProfilesJson = "";
   lastNativePayloadJson = "";
   for (const name of [
+    CATALOG_ENC_FILENAME,
     INDEX_FILENAME,
     CATALOG_FILENAME,
     CARDS_PROFILES_FILENAME,

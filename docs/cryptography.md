@@ -16,4 +16,4 @@ After setup or encrypted vault transfer, the extension opens the local vault dir
 - Frozen canonical AAD and deterministic cross-runtime test vectors (`Node 24` and `Chromium`)
 - Bounded KDF and backup manifest validation prior to expensive key derivation or local storage mutation
 - Nonce collision budget (random 96-bit IVs capped at `1,000,000` encryptions per `keyVersion` well below NIST SP 800-38D `2^32` threshold)
-- Independent third-party cryptographic and application assessment remains required before public production release.
+- Independent third-party cryptographic and application assessment remains planned.

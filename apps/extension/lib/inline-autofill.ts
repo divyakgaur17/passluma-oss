@@ -1152,8 +1152,22 @@ export function findEligibleLoginInputs(
   return inputs;
 }
 
+// Match only inert placeholders and React 19's built-in unexpected-submit
+// sentinel used on <form action={fn}> / Server Action forms (e.g. AuthKit).
 const NOOP_JS_ACTION_RE =
-  /^javascript:\s*(?:void\s*\(\s*0\s*\)|false|return\s+false)?\s*;?\s*$/i;
+  /^javascript:\s*(?:void\s*\(\s*0\s*\)|void\s+0|false|return\s+false|throw\s+new\s+Error\s*\(\s*(?:'(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\'|[^'"\\\r\n])*)'|"(?:React form unexpectedly submitted\.|A React form was unexpectedly submitted\.(?:\\"|[^"\\\r\n])*)")\s*\))?\s*;?\s*$/i;
+
+export function isNoopJsFormAction(destination: string): boolean {
+  const trimmed = destination.trim();
+  if (!/^javascript:/i.test(trimmed)) return false;
+  let decoded = trimmed;
+  try {
+    decoded = decodeURIComponent(trimmed);
+  } catch {
+    // Keep raw string when percent-encoding is malformed.
+  }
+  return NOOP_JS_ACTION_RE.test(trimmed) || NOOP_JS_ACTION_RE.test(decoded);
+}
 
 const MULTI_PART_PUBLIC_SUFFIXES = new Set([
   "co.uk",
@@ -1284,7 +1298,7 @@ function isSafeFormDestination(
   policy: FormDestinationPolicy,
 ): boolean {
   const trimmed = destination.trim();
-  if (NOOP_JS_ACTION_RE.test(trimmed)) return true;
+  if (isNoopJsFormAction(trimmed)) return true;
   try {
     const url = new URL(trimmed, baseURI);
     if (url.protocol !== "https:") return false;

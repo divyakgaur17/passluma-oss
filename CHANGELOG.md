@@ -1,15 +1,30 @@
 # Changelog
 
-## Unreleased
+## 2026-12-29 — Security, Mobile Encryption & Documentation Alignment
 
-- Implemented Phase 4 password management UI and shared packages: added `@passluma/vault-core` (Web Crypto rejection-sampled password generator, strength scorer, XSS-safe origin matcher, deterministic local monogram site avatars, indexed search/sort benchmarked at 1,000 items, and Zod schemas), `@passluma/ui` (Tailwind CSS v4 + shadcn/ui-pattern components, adaptive light/dark theme tokens with OS default + manual override, native `<dialog>` delete confirmation, and Lucide icons), upgraded `vault.html`, `popup.html`, and `account.html` with full credential CRUD, favorites/site filtering, inline/standalone password generator, configurable worker auto-lock & clipboard auto-clear, encrypted backup file export/import, keyboard shortcuts, and Playwright browser UI tests while preserving MV3 `script-src 'self'` CSP and `["identity", "storage"]` permissions.
-- Implemented Phase 3 encrypted vault protocol, shared `@passluma/crypto` package (Argon2id parameter bounds, v1/v2 key envelopes, HKDF-SHA-256 + Ed25519 zero-exposure recovery proof, AES-256-GCM record envelopes with 1,000,000 per-keyVersion nonce budget, bounded authenticated backup export/import, and frozen test vectors), opt-in `passluma-dev-vault` Lambda (`enable_vault_api`, six `passluma/vault.access` routes), extension encrypted vault transfer, local encrypted IndexedDB credential storage, total-device-loss recovery, and Chromium + DynamoDB Local integration tests.
-- Deployed and live-verified Phase 2 account management (`account-management.tfplan`) in Mumbai development (KMS-backed TOTP step-up, device listing/revocation, and unauthenticated route checks; `DELETE /api/v1/user/me` verified locally).
-- Implemented Phase 2 application-level TOTP authenticator step-up (KMS-encrypted secrets, atomic time-step replay prevention, 5-attempt lockout, generation invalidation), device listing and atomic revocation (`device_revoked` local vault cache purge), and idempotent account deletion (`DELETE /api/v1/user/me` with Cognito global sign-out/disable), backed by [decision 0003](docs/decisions/0003-authenticator-devices-and-deletion.md), Terraform configuration (`enable_account_management`), unit tests, and DynamoDB Local multi-user Chromium integration tests.
-- Deployed device-bound sessions and additional-browser approval (`device-sessions.tfplan`) in Mumbai development and verified live two-browser pairing and offline password-only vault unlock.
-- Implemented the first passwordless account flow and its browser and protocol tests. Added the development Cognito configuration and a separate Terraform bootstrap for state storage and account-wide budget alerts.
+- **iOS AutoFill catalog encryption (`F-05`):** Encrypted iOS AutoFill catalog metadata (`autofill-catalog.enc`) with Apple CryptoKit AES-256-GCM using a 256-bit key stored in the shared App Group Keychain (`com.passluma.app.autofill.catalog-key`), removing legacy plaintext catalog/index files on sync and wipe while keeping a one-time upgrade read fallback.
+- **Android & Dev Terraform parity:** Synced `apps/mobile/android/app/build.gradle` to `1.0.4` (`versionCode 10`) and aligned non-destructive dev Terraform parity (`email_auth` 15s timeout, `dynamodb:BatchWriteItem` IAM permissions for account management and account removal).
+- **Documentation cleanup:** Updated active docs and trackers to reflect December 2026 production status and removed superseded pre-launch historical trackers/research notes.
 
-- Revised the sign-in specification to use passwordless email verification and a single local vault master password. Updated recovery, device authorization and offline-unlock acceptance criteria.
+## 2026-12-28 — Chrome v1.1.2, iOS v1.0.4 & Production Hardening
 
-- Set up the TypeScript workspace, Chrome MV3 popup, local health API, Terraform environment roots and pull request checks.
-- Documented the architecture, proposed API, cryptographic design, threat model and phase acceptance checks.
+- **Chrome Web Store `v1.1.2`:** Added default password manager control (`privacy` permission + Settings toggle), MV3 `use_dynamic_url` WebAuthn/inline-search fixes, modal event isolation, `Sec-WebSocket-Protocol` Sync Hub auth, `ExtensionErrorBoundary`, and 16/16 Playwright E2E passing.
+- **iOS `v1.0.4` (Build 10) submitted to App Store Connect:** Added branded PassLuma AutoFill splash, instant QuickType fills, Snapchat duplicate-save suppression, synchronous `Last used` persistence, Hot Updater RSA-SHA256 signed OTA support, and Apple App Attest + in-app Turnstile.
+- **Security & Performance Remediation (`SEC-1`–`SEC-40`, `PERF-1`–`PERF-16`):** Keyless zero-knowledge pending email invites, strict sharing & email rate limits, SSRF-hardened `services/icons`, WebAuthn `UV` truthfulness, Android signing-cert-pinned `AutofillService` and DAL-verified Passkey provider, OWASP Argon2id bounds, mobile Argon2id PIN KDF, DynamoDB conflict retries, `BatchGetItem`/`BatchWriteItem` batching, and supply-chain CVE overrides (`pnpm audit --audit-level=high` clean).
+- **Open-source release workflow:** Added `scripts/sync-to-oss.py` (`pnpm sync:oss`) for mirroring public packages/apps/services to `passluma-oss` with leak gating.
+
+## 2026-12-20 to 2026-12-23 — Mobile App, Real-Time Sync Hub, 4-Tier Sharing & HIBP
+
+- Shipped the Expo iOS/Android mobile app (`apps/mobile`) with native iOS AutoFill (`ASCredentialProviderViewController`), Android `AutofillService` & `CredentialProviderService`, Face ID / biometric recovery, PIN unlock, QR device pairing, encrypted SQLite vault + native CryptoKit/Kotlin bulk decrypt, Collections, Password Health, Password Generator with history, `For you` hub, and Notifications.
+- Launched Cloudflare Durable Objects Sync Hub (`services/sync-hub`, `wss://sync.passluma.com`) for sub-second vault and sharing nudges, plus privacy-hardened icon proxy (`services/icons`, `icons.passluma.com`).
+- Expanded E2EE Sharing to 4 permission tiers (`Full access`, `Can edit`, `Can view`, `Can autofill`), co-owner management, automatic SES share invitation emails, and `https://passluma.com/shared` recipient handoff.
+- Added optional Have I Been Pwned k-anonymity compromised-password checks (`5`-char SHA-1 prefix + `Add-Padding: true`) and multi-field login autofill with custom fields.
+
+## 2026-11-30 — Universal Vault, E2EE Sharing & Encrypted Attachments
+
+- Implemented all 14 universal encrypted record types (`LOGIN`, `SECURE_NOTE`, `PAYMENT_CARD`, `BANK_ACCOUNT`, `UPI_ACCOUNT`, `PERSONAL_IDENTITY`, `ADDRESS`, `GOVERNMENT_ID`, `WIFI_CREDENTIAL`, `SSH_KEY`, `API_KEY`, `SOFTWARE_LICENSE`, `CUSTOM_ITEM`, `COLLECTION`) plus WebAuthn `PASSKEY` records with `minReaderVersion` HTTP 426 protection.
+- Shipped E2EE Sharing Center (P-256 ECDH/ECDSA, 60-digit Safety Codes, TOFU pinning), `"PLATT1"` client-encrypted S3 attachments, Notifications Center, local `@zxcvbn-ts` Password Health, encrypted item revision history, and multi-manager CSV import/export.
+
+## 2026-11-25 — Foundation (Phases 1–4)
+
+- Implemented Phase 4 password management UI and shared packages (`@passluma/vault-core`, `@passluma/ui`), Phase 3 zero-knowledge `@passluma/crypto` protocol, Phase 2 passwordless Cognito email-OTP + ECDSA P-256 DPoP device sessions + KMS TOTP step-up + account deletion, and initial AWS Terraform infrastructure.

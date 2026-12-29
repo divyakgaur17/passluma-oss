@@ -53,6 +53,10 @@ type PassLumaIosSettingsNative = {
   openAutofillSettings?: () => Promise<boolean>;
   isNotificationsEnabled?: () => Promise<boolean>;
   requestNotificationsPermission?: () => Promise<boolean>;
+  hasHardwareDPoPKey?: () => Promise<boolean>;
+  getOrCreateHardwareDPoPPublicJwk?: () => Promise<P256PublicJwk | null>;
+  signWithHardwareDPoP?: (payloadBase64Url: string) => Promise<string>;
+  deleteHardwareDPoPKey?: () => Promise<boolean>;
   decryptAllVaultEntries?: (
     vaultKeyBase64Url: string,
     issuer: string,
@@ -204,6 +208,17 @@ export async function copySensitiveTextNative(
 }
 
 export async function hasHardwareDPoPKey(): Promise<boolean> {
+  if (Platform.OS === "ios") {
+    const iosMod = getIosNative();
+    if (!iosMod || typeof iosMod.hasHardwareDPoPKey !== "function") {
+      return false;
+    }
+    try {
+      return await iosMod.hasHardwareDPoPKey();
+    } catch {
+      return false;
+    }
+  }
   const mod = getNative();
   if (!mod || typeof mod.hasHardwareDPoPKey !== "function") return false;
   try {
@@ -214,27 +229,41 @@ export async function hasHardwareDPoPKey(): Promise<boolean> {
 }
 
 /**
- * Returns a hardware-backed non-exportable Android Keystore (StrongBox/TEE)
- * EC P-256 DPoP signer (`F-03`). Returns `null` when unavailable (e.g. iOS/web).
+ * Returns a hardware-backed non-exportable EC P-256 DPoP signer (`F-03`):
+ * - iOS: Apple Secure Enclave (`SecureEnclave.P256.Signing.PrivateKey`)
+ * - Android: Hardware Keystore (StrongBox/TEE)
+ * Returns `null` when unavailable (e.g. simulators/web).
  */
 export async function getOrCreateHardwareDPoPKeyPair(): Promise<DPoPKeyPair | null> {
-  const mod = getNative();
+  const hwMod =
+    Platform.OS === "ios"
+      ? getIosNative()
+      : Platform.OS === "android"
+        ? getNative()
+        : null;
   if (
-    !mod ||
-    typeof mod.getOrCreateHardwareDPoPPublicJwk !== "function" ||
-    typeof mod.signWithHardwareDPoP !== "function"
+    !hwMod ||
+    typeof hwMod.getOrCreateHardwareDPoPPublicJwk !== "function" ||
+    typeof hwMod.signWithHardwareDPoP !== "function"
   ) {
     return null;
   }
   try {
-    const publicJwk = await mod.getOrCreateHardwareDPoPPublicJwk();
-    if (!publicJwk || publicJwk.kty !== "EC" || publicJwk.crv !== "P-256") {
+    const publicJwk = await hwMod.getOrCreateHardwareDPoPPublicJwk();
+    if (
+      !publicJwk ||
+      publicJwk.kty !== "EC" ||
+      publicJwk.crv !== "P-256" ||
+      typeof publicJwk.x !== "string" ||
+      typeof publicJwk.y !== "string"
+    ) {
       return null;
     }
+    const signFn = hwMod.signWithHardwareDPoP.bind(hwMod);
     return {
       publicJwk,
       signRaw: async (data: Uint8Array) => {
-        const sigB64 = await mod.signWithHardwareDPoP(toBase64Url(data));
+        const sigB64 = await signFn(toBase64Url(data));
         return fromBase64Url(sigB64, 64);
       },
     };
@@ -244,6 +273,16 @@ export async function getOrCreateHardwareDPoPKeyPair(): Promise<DPoPKeyPair | nu
 }
 
 export async function deleteHardwareDPoPKey(): Promise<void> {
+  if (Platform.OS === "ios") {
+    const iosMod = getIosNative();
+    if (!iosMod || typeof iosMod.deleteHardwareDPoPKey !== "function") return;
+    try {
+      await iosMod.deleteHardwareDPoPKey();
+    } catch {
+      // Ignore
+    }
+    return;
+  }
   const mod = getNative();
   if (!mod || typeof mod.deleteHardwareDPoPKey !== "function") return;
   try {

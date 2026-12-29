@@ -8,6 +8,7 @@ import UIKit
 
 private enum PassLumaAutofillConfig {
   static let appGroupId = "group.com.passluma.app"
+  static let catalogEncFilename = "autofill-catalog.enc"
   static let catalogFilename = "autofill-catalog.json"
   static let indexFilename = "autofill-index.json"
   static let prefsFilename = "autofill-prefs.json"
@@ -18,6 +19,8 @@ private enum PassLumaAutofillConfig {
   static let totpService = "com.passluma.app.autofill.totp"
   static let fieldService = "com.passluma.app.autofill.field"
   static let passkeyService = "com.passluma.app.autofill.passkey"
+  static let catalogKeyService = "com.passluma.app.autofill.catalog-key"
+  static let catalogKeyAccount = "v1"
   static let pendingSaveService = "com.passluma.app.pending-save"
   static let pendingPasskeyService = "com.passluma.app.pending-passkey"
 
@@ -2470,8 +2473,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         Self.writeProtectedFile(out, to: pendingUrl)
       }
 
-      // 3. Add to local catalog immediately
-      let catalogUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogFilename)
+      // 3. Add to local encrypted catalog immediately
       var catalog = loadCatalog()
       catalog.insert(
         CatalogEntry(
@@ -2499,9 +2501,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ),
         at: 0
       )
-      if let encoded = try? JSONEncoder().encode(catalog) {
-        Self.writeProtectedFile(encoded, to: catalogUrl)
-      }
+      saveCatalog(catalog, in: container)
     }
 
     // 4. Register immediately in iOS QuickType store
@@ -2771,7 +2771,6 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
           Self.writeProtectedFile(out, to: pendingUrl)
         }
 
-        let catalogUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogFilename)
         var mergedHosts = existing.hosts
         if !mergedHosts.contains(where: { $0.lowercased() == host }) {
           mergedHosts.append(host)
@@ -2796,9 +2795,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
           credentialId: existing.credentialId,
           userHandle: existing.userHandle
         )
-        if let encoded = try? JSONEncoder().encode(catalog) {
-          Self.writeProtectedFile(encoded, to: catalogUrl)
-        }
+        saveCatalog(catalog, in: container)
       }
       return
     }
@@ -2846,8 +2843,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         Self.writeProtectedFile(out, to: pendingUrl)
       }
 
-      // 3. Also append to local catalog so the new login appears immediately in PassLuma Vault
-      let catalogUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogFilename)
+      // 3. Also append to encrypted local catalog so the new login appears immediately in PassLuma Vault
       let isEmail = user.contains("@")
       var fields: [CatalogField] = []
       if !user.isEmpty {
@@ -2875,9 +2871,7 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
         ),
         at: 0
       )
-      if let encoded = try? JSONEncoder().encode(catalog) {
-        Self.writeProtectedFile(encoded, to: catalogUrl)
-      }
+      saveCatalog(catalog, in: container)
     }
 
     // 4. Register immediately in iOS QuickType store
@@ -2908,18 +2902,67 @@ final class CredentialProviderViewController: ASCredentialProviderViewController
     }
   }
 
+  private func loadCatalogKey(createIfMissing: Bool = false) -> SymmetricKey? {
+    if let encoded = PassLumaKeychain.read(
+      service: PassLumaAutofillConfig.catalogKeyService,
+      account: PassLumaAutofillConfig.catalogKeyAccount
+    ),
+      let raw = Data(base64Encoded: encoded),
+      raw.count == 32
+    {
+      return SymmetricKey(data: raw)
+    }
+    guard createIfMissing else { return nil }
+    let key = SymmetricKey(size: .bits256)
+    let raw = key.withUnsafeBytes { Data($0) }
+    PassLumaKeychain.write(
+      service: PassLumaAutofillConfig.catalogKeyService,
+      account: PassLumaAutofillConfig.catalogKeyAccount,
+      value: raw.base64EncodedString(),
+      requireUserPresence: false
+    )
+    return key
+  }
+
+  private func saveCatalog(_ catalog: [CatalogEntry], in container: URL) {
+    guard let encoded = try? JSONEncoder().encode(catalog),
+          let key = loadCatalogKey(createIfMissing: true),
+          let sealed = try? AES.GCM.seal(encoded, using: key),
+          let combined = sealed.combined
+    else { return }
+    let encUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogEncFilename)
+    Self.writeProtectedFile(combined, to: encUrl)
+    try? FileManager.default.removeItem(
+      at: container.appendingPathComponent(PassLumaAutofillConfig.catalogFilename)
+    )
+    try? FileManager.default.removeItem(
+      at: container.appendingPathComponent(PassLumaAutofillConfig.indexFilename)
+    )
+  }
+
   private func loadCatalog() -> [CatalogEntry] {
     guard let container = FileManager.default.containerURL(
       forSecurityApplicationGroupIdentifier: PassLumaAutofillConfig.appGroupId
     ) else { return [] }
 
+    // F-05: Prefer AES-256-GCM encrypted catalog (`autofill-catalog.enc`).
+    let encUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogEncFilename)
+    if let encrypted = try? Data(contentsOf: encUrl),
+       let key = loadCatalogKey(createIfMissing: false),
+       let box = try? AES.GCM.SealedBox(combined: encrypted),
+       let plaintext = try? AES.GCM.open(box, using: key),
+       let decoded = try? JSONDecoder().decode([CatalogEntry].self, from: plaintext) {
+      return decoded
+    }
+
+    // One-time upgrade fallback for legacy plaintext `autofill-catalog.json` / `autofill-index.json`
+    // until the main app opens and re-syncs into `autofill-catalog.enc`.
     let catalogUrl = container.appendingPathComponent(PassLumaAutofillConfig.catalogFilename)
     if let data = try? Data(contentsOf: catalogUrl),
        let decoded = try? JSONDecoder().decode([CatalogEntry].self, from: data) {
       return decoded
     }
 
-    // Backward-compatible fallback to legacy `autofill-index.json`
     let indexUrl = container.appendingPathComponent(PassLumaAutofillConfig.indexFilename)
     guard let data = try? Data(contentsOf: indexUrl),
           let legacy = try? JSONDecoder().decode([LegacyIndexEntry].self, from: data)

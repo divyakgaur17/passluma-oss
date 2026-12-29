@@ -16,10 +16,15 @@ final class PassLumaClipboard: NSObject {
   private static let totpService = "com.passluma.app.autofill.totp"
   private static let fieldService = "com.passluma.app.autofill.field"
   private static let passkeyService = "com.passluma.app.autofill.passkey"
+  private static let catalogKeyService = "com.passluma.app.autofill.catalog-key"
+  private static let catalogKeyAccount = "v1"
+  private static let dpopSecureEnclaveService = "com.passluma.app.dpop.se"
+  private static let dpopSecureEnclaveAccount = "v1"
   private static let pendingSaveService = "com.passluma.app.pending-save"
   private static let pendingPasskeyService = "com.passluma.app.pending-passkey"
   private static let pendingSavesFilename = "autofill-pending-saves.json"
   private static let pendingPasskeysFilename = "autofill-pending-passkeys.json"
+  private static let catalogEncFilename = "autofill-catalog.enc"
   private static let catalogFilename = "autofill-catalog.json"
   private static let indexFilename = "autofill-index.json"
   private static let recentUsedFilename = "autofill-recent.json"
@@ -51,6 +56,7 @@ final class PassLumaClipboard: NSObject {
     let fm = FileManager.default
     if let container = fm.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) {
       for name in [
+        catalogEncFilename,
         indexFilename,
         catalogFilename,
         pendingSavesFilename,
@@ -72,7 +78,7 @@ final class PassLumaClipboard: NSObject {
           applyBackupExclusionAndFileProtection(to: child)
         }
       }
-      for name in [indexFilename, catalogFilename] {
+      for name in [catalogEncFilename, indexFilename, catalogFilename] {
         applyBackupExclusionAndFileProtection(to: docs.appendingPathComponent(name))
       }
     }
@@ -245,6 +251,80 @@ final class PassLumaClipboard: NSObject {
           let value = String(data: data, encoding: .utf8)
     else { return nil }
     return value
+  }
+
+  private static func getOrCreateCatalogKey(accessGroup: String?) -> SymmetricKey? {
+    if let encoded = readKeychainValue(
+      service: catalogKeyService,
+      account: catalogKeyAccount,
+      accessGroup: accessGroup
+    ),
+      let raw = Data(base64Encoded: encoded),
+      raw.count == 32
+    {
+      return SymmetricKey(data: raw)
+    }
+
+    let key = SymmetricKey(size: .bits256)
+    let raw = key.withUnsafeBytes { Data($0) }
+    clearKeychainService(service: catalogKeyService, accessGroup: accessGroup)
+    saveKeychainValue(
+      service: catalogKeyService,
+      account: catalogKeyAccount,
+      value: raw.base64EncodedString(),
+      accessGroup: accessGroup,
+      requireUserPresence: false
+    )
+    return key
+  }
+
+  /// Encrypts the iOS AutoFill catalog JSON with AES-256-GCM (key stored in shared App Group
+  /// Keychain) and removes any legacy plaintext catalog/index files (F-05).
+  @objc(saveEncryptedAutofillCatalog:resolver:rejecter:)
+  func saveEncryptedAutofillCatalog(
+    _ catalogJson: NSString,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let raw = catalogJson as String
+    DispatchQueue.global(qos: .utility).async {
+      let fm = FileManager.default
+      guard let plaintext = raw.data(using: .utf8),
+            let key = Self.getOrCreateCatalogKey(accessGroup: Self.keychainAccessGroup),
+            let sealed = try? AES.GCM.seal(plaintext, using: key),
+            let combined = sealed.combined
+      else {
+        resolve(false)
+        return
+      }
+
+      let container = fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupId)
+        ?? fm.urls(for: .documentDirectory, in: .userDomainMask).first
+      guard let container else {
+        resolve(false)
+        return
+      }
+
+      let encUrl = container.appendingPathComponent(Self.catalogEncFilename)
+      do {
+        try combined.write(to: encUrl, options: [.atomic, .completeFileProtection])
+        Self.applyBackupExclusionAndFileProtection(to: encUrl)
+      } catch {
+        resolve(false)
+        return
+      }
+
+      // Remove legacy plaintext catalog/index files once encrypted catalog is persisted.
+      for dir in [
+        fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupId),
+        fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+      ].compactMap({ $0 }) {
+        try? fm.removeItem(at: dir.appendingPathComponent(Self.catalogFilename))
+        try? fm.removeItem(at: dir.appendingPathComponent(Self.indexFilename))
+      }
+
+      resolve(true)
+    }
   }
 
   /// Syncs unlocked logins, TOTP secrets, and sensitive payment/ID fields into the shared
@@ -601,17 +681,23 @@ final class PassLumaClipboard: NSObject {
       Self.clearKeychainService(service: Self.totpService, accessGroup: accessGroup)
       Self.clearKeychainService(service: Self.fieldService, accessGroup: accessGroup)
       Self.clearKeychainService(service: Self.passkeyService, accessGroup: accessGroup)
+      Self.clearKeychainService(service: Self.catalogKeyService, accessGroup: accessGroup)
       Self.clearKeychainService(service: Self.pendingSaveService, accessGroup: accessGroup)
       Self.clearKeychainService(service: Self.pendingPasskeyService, accessGroup: accessGroup)
-      if let container = FileManager.default.containerURL(
-        forSecurityApplicationGroupIdentifier: Self.appGroupId
-      ) {
-        try? FileManager.default.removeItem(
-          at: container.appendingPathComponent(Self.pendingSavesFilename)
-        )
-        try? FileManager.default.removeItem(
-          at: container.appendingPathComponent(Self.pendingPasskeysFilename)
-        )
+      let fm = FileManager.default
+      for dir in [
+        fm.containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupId),
+        fm.urls(for: .documentDirectory, in: .userDomainMask).first,
+      ].compactMap({ $0 }) {
+        for name in [
+          Self.catalogEncFilename,
+          Self.catalogFilename,
+          Self.indexFilename,
+          Self.pendingSavesFilename,
+          Self.pendingPasskeysFilename,
+        ] {
+          try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
       }
       ASCredentialIdentityStore.shared.removeAllCredentialIdentities { _, _ in
         resolve(true)
@@ -984,6 +1070,133 @@ final class PassLumaClipboard: NSObject {
       }
     }
     return out
+  }
+
+  private static func encodeBase64Url(_ data: Data) -> String {
+    return data.base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-")
+      .replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: "=", with: "")
+  }
+
+  private static func loadSecureEnclaveDPoPKey() -> SecureEnclave.P256.Signing.PrivateKey? {
+    guard SecureEnclave.isAvailable else { return nil }
+    guard let encoded = readKeychainValue(
+      service: dpopSecureEnclaveService,
+      account: dpopSecureEnclaveAccount,
+      accessGroup: nil
+    ),
+      let tokenData = Data(base64Encoded: encoded)
+    else {
+      return nil
+    }
+    return try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: tokenData)
+  }
+
+  /// Checks whether a non-exportable Secure Enclave P-256 DPoP key is stored on this device (F-03).
+  @objc(hasHardwareDPoPKey:rejecter:)
+  func hasHardwareDPoPKey(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      resolve(Self.loadSecureEnclaveDPoPKey() != nil)
+    }
+  }
+
+  /// Returns the public JWK of the Secure Enclave EC P-256 DPoP key, creating one inside
+  /// the Secure Enclave if needed. Resolves `null` on simulators/unsupported hardware.
+  @objc(getOrCreateHardwareDPoPPublicJwk:rejecter:)
+  func getOrCreateHardwareDPoPPublicJwk(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard SecureEnclave.isAvailable else {
+        resolve(NSNull())
+        return
+      }
+      let key: SecureEnclave.P256.Signing.PrivateKey
+      if let existing = Self.loadSecureEnclaveDPoPKey() {
+        key = existing
+      } else {
+        guard let ac = SecAccessControlCreateWithFlags(
+          kCFAllocatorDefault,
+          kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+          .privateKeyUsage,
+          nil
+        ) else {
+          resolve(NSNull())
+          return
+        }
+        do {
+          let created = try SecureEnclave.P256.Signing.PrivateKey(accessControl: ac)
+          Self.clearKeychainService(service: Self.dpopSecureEnclaveService, accessGroup: nil)
+          Self.saveKeychainValue(
+            service: Self.dpopSecureEnclaveService,
+            account: Self.dpopSecureEnclaveAccount,
+            value: created.dataRepresentation.base64EncodedString(),
+            accessGroup: nil,
+            requireUserPresence: false
+          )
+          key = created
+        } catch {
+          resolve(NSNull())
+          return
+        }
+      }
+
+      let x963 = key.publicKey.x963Representation
+      guard x963.count == 65, x963[0] == 0x04 else {
+        resolve(NSNull())
+        return
+      }
+      let x = Self.encodeBase64Url(x963.subdata(in: 1..<33))
+      let y = Self.encodeBase64Url(x963.subdata(in: 33..<65))
+      resolve([
+        "kty": "EC",
+        "crv": "P-256",
+        "x": x,
+        "y": y,
+      ])
+    }
+  }
+
+  /// Signs a base64url-encoded DPoP payload inside the Secure Enclave and returns the
+  /// base64url-encoded 64-byte IEEE P1363 `(r || s)` ECDSA signature (RFC 9449 ES256).
+  @objc(signWithHardwareDPoP:resolver:rejecter:)
+  func signWithHardwareDPoP(
+    _ payloadBase64Url: NSString,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let raw = payloadBase64Url as String
+    DispatchQueue.global(qos: .userInitiated).async {
+      guard let payload = Self.decodeBase64Url(raw),
+            let key = Self.loadSecureEnclaveDPoPKey()
+      else {
+        reject("SE_DPOP_UNAVAILABLE", "Secure Enclave DPoP key is unavailable", nil)
+        return
+      }
+      do {
+        let sig = try key.signature(for: payload)
+        resolve(Self.encodeBase64Url(sig.rawRepresentation))
+      } catch {
+        reject("SE_DPOP_SIGN_FAILED", "Secure Enclave signing failed", error)
+      }
+    }
+  }
+
+  /// Removes the Secure Enclave DPoP key token from Keychain on revocation/account switch.
+  @objc(deleteHardwareDPoPKey:rejecter:)
+  func deleteHardwareDPoPKey(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.global(qos: .utility).async {
+      Self.clearKeychainService(service: Self.dpopSecureEnclaveService, accessGroup: nil)
+      resolve(true)
+    }
   }
 }
 

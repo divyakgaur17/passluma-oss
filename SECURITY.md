@@ -21,8 +21,9 @@ Please include:
 ## Supported Scope
 
 - PassLuma Chrome MV3 extension (`apps/extension`) and mobile app (`apps/mobile`)
+- PassLuma iOS & Android mobile app and native autofill/passkey extensions (`apps/mobile`)
 - Shared cryptography and vault-core packages (`packages/crypto`, `packages/vault-core`)
-- PassLuma AWS backend handlers and Terraform deployment stack (`services/api`, `infrastructure/terraform`)
+- PassLuma AWS backend handlers, Cloudflare edge services (`services/api`, `services/sync-hub`, `services/icons`), and Terraform stack (`infrastructure/terraform`)
 
 Out-of-scope testing includes denial-of-service / brute-force load against shared infrastructure, social engineering, and automated vulnerability scanning of third-party services (AWS Cognito, SES, Cloudflare Turnstile).
 
@@ -31,5 +32,6 @@ Out-of-scope testing includes denial-of-service / brute-force load against share
 - [Threat model](docs/threat-model.md)
 - [Cryptography protocol](docs/cryptography.md)
 - [Privacy policy](PRIVACY.md)
+- [Security architecture](SECURITY_ARCHITECTURE.md)
 
 Use only synthetic credentials during local development and automated testing.
