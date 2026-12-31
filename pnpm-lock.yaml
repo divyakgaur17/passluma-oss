@@ -271,7 +271,7 @@ importers:
         version: 5.3.2
       '@hookform/resolvers':
         specifier: ^7.0.9
-        version: 7.0.34(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)
+        version: 7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)
       '@passluma/crypto':
         specifier: workspace:*
         version: link:../../packages/crypto
@@ -504,8 +504,8 @@ importers:
         specifier: 3.1176.0
         version: 3.1176.0
       '@aws-sdk/client-sesv2':
-        specifier: 3.1176.0
-        version: 3.1176.0
+        specifier: 3.1197.0
+        version: 3.1197.0
       '@aws-sdk/s3-request-presigner':
         specifier: 3.1176.0
         version: 3.1176.0
@@ -643,8 +643,8 @@ packages:
     resolution: {integrity: sha512-ZD0T/34Rx8cyCF7KjT9DpKbeeUjPvdDTgcOzdn/NOHQIQ3GdMc7NIdfea3GUBI+rFaxvlLsQ4auV1eNR8pvkAQ==}
     engines: {node: '>=20.0.0'}
 
-  '@aws-sdk/client-sesv2@3.1176.0':
-    resolution: {integrity: sha512-d18Su77o0jsJCIzMndAU83vI1acBJp/pyW2HTEsW8QRg/emDmX2K8m2PXaS+uyF2bs4KF4E3T2kimLKIYXMILA==}
+  '@aws-sdk/client-sesv2@3.1197.0':
+    resolution: {integrity: sha512-6iZU5CDexZCNYME25MXR46mzNci1xv2gll8jQJeEuLF3VKOgemprhsGlAl8kI+PKCMGtupGKnMxAusXhPwzeyg==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/core@3.982.2':
@@ -1637,8 +1637,8 @@ packages:
   '@fontsource/inter@5.3.2':
     resolution: {integrity: sha512-I+pXQo1WKffhFiryhbijhnUhoTYAy5WXaAXrRWe7VzMFEKUyQEnSrbNB3IogsYpw1rD0RUNm5SzrV5CCuBMQ7w==}
 
-  '@hookform/resolvers@7.0.34':
-    resolution: {integrity: sha512-Tuf8AIrc51U1FfxEaF2gtiIYHvZiYA3PM1sjixDqxfs2zCOIvjPLtKKuWBwAvif5NaJsrKjctI0JEwn2XeN08g==}
+  '@hookform/resolvers@7.0.29':
+    resolution: {integrity: sha512-KEN4TeWiDHMLP/cQpMFgzV5RtR2zbzanbhQJufNsB9Dmp/RlgfEt4Jr6y/T+TpZniV3ovsScsEBzOzhI0VIH7w==}
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
       '@vinejs/vine': ^2.0.0 || ^3.0.0 || ^4.0.0
@@ -7318,7 +7318,7 @@ snapshots:
       '@smithy/types': 4.21.0
       tslib: 2.9.1
 
-  '@aws-sdk/client-sesv2@3.1176.0':
+  '@aws-sdk/client-sesv2@3.1197.0':
     dependencies:
       '@aws-sdk/core': 3.982.2
       '@aws-sdk/credential-provider-node': 3.973.2
@@ -8683,7 +8683,7 @@ snapshots:
 
   '@fontsource/inter@5.3.2': {}
 
-  '@hookform/resolvers@7.0.34(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)':
+  '@hookform/resolvers@7.0.29(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.21.0))(ajv@8.21.0)(react-hook-form@7.94.0(@types/react@19.3.4)(react@19.3.1))(zod@4.6.7)':
     dependencies:
       '@standard-schema/utils': 0.3.0
       react-hook-form: 7.94.0(@types/react@19.3.4)(react@19.3.1)

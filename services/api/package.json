@@ -23,7 +23,7 @@
     "@aws-sdk/client-dynamodb": "3.1176.0",
     "@aws-sdk/client-kms": "3.1176.0",
     "@aws-sdk/client-s3": "3.1176.0",
-    "@aws-sdk/client-sesv2": "3.1176.0",
+    "@aws-sdk/client-sesv2": "3.1197.0",
     "@aws-sdk/s3-request-presigner": "3.1176.0",
     "@passluma/crypto": "workspace:*",
     "jose": "^6.2.18"
