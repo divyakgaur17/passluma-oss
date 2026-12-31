@@ -1,6 +1,6 @@
 {
   "name": "@passluma/desktop",
-  "version": "1.0.0",
+  "version": "1.0.6",
   "private": true,
   "type": "module",
   "description": "PassLuma native macOS desktop vault built with Tauri v2, Touch ID, Secure Enclave DPoP, encrypted SQLite, and real-time Sync Hub.",

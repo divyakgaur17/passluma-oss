@@ -245,7 +245,7 @@ test("Phase 2 TOTP step-up, cross-user denial, device revocation, and account de
       accountManagement: true,
     }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

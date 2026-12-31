@@ -1,6 +1,6 @@
 [package]
 name = "passluma-desktop"
-version = "1.0.0"
+version = "1.0.6"
 description = "PassLuma zero-knowledge macOS desktop password manager"
 authors = ["PassLuma"]
 edition = "2021"

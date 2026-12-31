@@ -117,7 +117,7 @@ test("account, lock, sign-out, switch, TOTP, and revocation lifecycle", async (t
   const configFile = join(out, "auth.json");
   await writeFile(configFile, JSON.stringify(authConfig));
 
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       npm_config_manage_package_manager_versions: "false",
@@ -744,7 +744,9 @@ test("account, lock, sign-out, switch, TOTP, and revocation lifecycle", async (t
     0,
   );
   await b1Acc.getByRole("button", { name: "Create an account" }).click();
-  await b1Acc.getByRole("heading", { name: "Create your account" }).waitFor();
+  await b1Acc
+    .getByRole("heading", { name: "Start using PassLuma for free" })
+    .waitFor();
   await captureAuth(b1Acc, "create-account");
   await b1Acc.close();
   await b1Popup.close();
@@ -978,7 +980,7 @@ test("account, lock, sign-out, switch, TOTP, and revocation lifecycle", async (t
     .waitFor();
   await b1Vault.getByRole("heading", { name: "Unlock PassLuma" }).waitFor();
   await b1Vault
-    .getByRole("button", { name: "Use a different account" })
+    .getByRole("button", { name: "Log in with a different account" })
     .waitFor();
   assert.equal(
     await b1Vault
@@ -1023,7 +1025,7 @@ test("account, lock, sign-out, switch, TOTP, and revocation lifecycle", async (t
       await preview.goto(b1Vault.url());
       await preview.getByRole("heading", { name: "Unlock PassLuma" }).waitFor();
       await preview
-        .getByRole("button", { name: "Use a different account" })
+        .getByRole("button", { name: "Log in with a different account" })
         .waitFor();
       assert.equal(await preview.getByRole("banner").count(), 1);
       assert.equal(

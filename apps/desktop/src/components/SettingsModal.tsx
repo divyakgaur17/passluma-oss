@@ -371,7 +371,7 @@ export function SettingsModal(props: SettingsModalProps) {
               </div>
               <div className="px-1 pt-1 text-[11.5px] leading-relaxed text-[var(--text-muted)]">
                 {props.accountEmail && <div>{props.accountEmail}</div>}
-                <div>PassLuma v1.0.0</div>
+                <div>PassLuma v1.0.6</div>
               </div>
             </>
           )}

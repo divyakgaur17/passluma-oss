@@ -188,11 +188,16 @@ function Account() {
   const [session, setSession] = useState<AccountView | null>(null);
   const [ready, setReady] = useState(!accounts);
   const [hasRememberedBrowser, setHasRememberedBrowser] = useState(false);
+  const isExplicitAuthFlow =
+    screen === "signin" ||
+    screen === "signincode" ||
+    screen === "register" ||
+    screen === "confirm";
   const redirectToVault = Boolean(
     config?.browserSignIn &&
     ready &&
     !wantsFreshSignIn &&
-    ((session && screen !== "signin" && screen !== "signincode") ||
+    ((session && !isExplicitAuthFlow) ||
       (hasRememberedBrowser &&
         screen === "welcome" &&
         !confirmedEmail &&
@@ -566,12 +571,7 @@ function Account() {
     );
   }
 
-  if (
-    session &&
-    screen !== "signin" &&
-    screen !== "signincode" &&
-    !wantsFreshSignIn
-  ) {
+  if (session && !isExplicitAuthFlow && !wantsFreshSignIn) {
     return (
       <div className="min-h-dvh bg-bg text-fg py-8 px-4">
         <main className="mx-auto max-w-4xl space-y-6">

@@ -133,7 +133,8 @@ module.exports = function withPassLumaSafariExtension(config) {
     );
 
     const configs = xcodeProject.pbxXCBuildConfigurationSection();
-    const marketingVersion = mod.version || "1.0.5";
+    const marketingVersion = mod.version || "1.0.6";
+    const buildNumber = mod.ios?.buildNumber || "12";
     for (const key of Object.keys(configs)) {
       const entry = configs[key];
       if (
@@ -142,12 +143,13 @@ module.exports = function withPassLumaSafariExtension(config) {
         entry.buildSettings &&
         entry.buildSettings.PRODUCT_NAME === `"${IOS_EXTENSION_NAME}"`
       ) {
+        entry.buildSettings.DEVELOPMENT_TEAM = "82CR736PX9";
         entry.buildSettings.PRODUCT_BUNDLE_IDENTIFIER = IOS_EXTENSION_BUNDLE_ID;
         entry.buildSettings.IPHONEOS_DEPLOYMENT_TARGET = "16.0";
         entry.buildSettings.SWIFT_VERSION = "5.0";
         entry.buildSettings.TARGETED_DEVICE_FAMILY = '"1,2"';
         entry.buildSettings.MARKETING_VERSION = marketingVersion;
-        entry.buildSettings.CURRENT_PROJECT_VERSION = "1";
+        entry.buildSettings.CURRENT_PROJECT_VERSION = buildNumber;
         entry.buildSettings.INFOPLIST_FILE = `${IOS_EXTENSION_NAME}/PassLumaSafariExtension-Info.plist`;
         entry.buildSettings.CODE_SIGN_ENTITLEMENTS = `${IOS_EXTENSION_NAME}/PassLumaSafariExtension.entitlements`;
         entry.buildSettings.SKIP_INSTALL = "YES";

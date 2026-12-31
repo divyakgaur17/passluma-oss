@@ -105,7 +105,7 @@ import { PopupItemBadge, PopupVaultItemDetail } from "./vault-item-detail";
 
 const config = __PASSLUMA_AUTH__;
 const accounts = config?.deviceEnrollment ? accountSession(config) : null;
-const extensionVersion = browser.runtime.getManifest?.().version ?? "1.1.3";
+const extensionVersion = browser.runtime.getManifest?.().version ?? "1.1.4";
 const SUPPORT_CENTER_URL = "https://passluma.com/support";
 
 const popupTabs = [

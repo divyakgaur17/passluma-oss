@@ -202,13 +202,16 @@ function Vault() {
   const [itemsReady, setItemsReady] = useState(false);
   const [listError, setListError] = useState("");
   const canAttemptInitialSync = Boolean(sessionId && !offlineSession);
+  const isCloudUnlocked = Boolean(
+    config?.vaultSync &&
+      status &&
+      "state" in status &&
+      status.state === "unlocked" &&
+      status.vaultMode === "cloud",
+  );
   const needsFirstSync =
     canAttemptInitialSync &&
-    config?.vaultSync &&
-    status &&
-    "state" in status &&
-    status.state === "unlocked" &&
-    status.vaultMode === "cloud" &&
+    isCloudUnlocked &&
     !syncStatus?.ready &&
     vaultItems.length === 0;
   const firstSyncError =
@@ -282,6 +285,33 @@ function Vault() {
   const vaultUnlocked =
     status && "state" in status && status.state === "unlocked";
   const openSearch = useCallback(() => setSearchOpen(true), []);
+
+  useEffect(() => {
+    if (!isCloudUnlocked) {
+      setSyncStatus(undefined);
+      return;
+    }
+    let active = true;
+    let request = 0;
+    async function refreshSyncStatus() {
+      const current = ++request;
+      const result = await requestVault({ action: "sync-status" }).catch(
+        () => null,
+      );
+      if (active && current === request && result && "sync" in result) {
+        setSyncStatus(result.sync);
+      }
+    }
+    function onSyncChanged(message: { vaultSyncChanged?: boolean }) {
+      if (message.vaultSyncChanged) void refreshSyncStatus();
+    }
+    browser.runtime.onMessage.addListener(onSyncChanged);
+    void refreshSyncStatus();
+    return () => {
+      active = false;
+      browser.runtime.onMessage.removeListener(onSyncChanged);
+    };
+  }, [isCloudUnlocked]);
 
   useEffect(() => {
     if (!vaultUnlocked) return;
@@ -502,6 +532,33 @@ function Vault() {
   }
 
   useEffect(() => {
+    if (!isCloudUnlocked) {
+      setSyncStatus(undefined);
+      return;
+    }
+    let active = true;
+    let request = 0;
+    async function refreshSyncStatus() {
+      const current = ++request;
+      const result = await requestVault({ action: "sync-status" }).catch(
+        () => null,
+      );
+      if (active && current === request && result && "sync" in result) {
+        setSyncStatus(result.sync);
+      }
+    }
+    function onSyncChanged(message: { vaultSyncChanged?: boolean }) {
+      if (message.vaultSyncChanged) void refreshSyncStatus();
+    }
+    browser.runtime.onMessage.addListener(onSyncChanged);
+    void refreshSyncStatus();
+    return () => {
+      active = false;
+      browser.runtime.onMessage.removeListener(onSyncChanged);
+    };
+  }, [isCloudUnlocked]);
+
+  useEffect(() => {
     if (!vaultUnlocked) return;
     let lastKick = 0;
     const kickSync = () => {
@@ -571,6 +628,33 @@ function Vault() {
         )
       : [];
   }
+
+  useEffect(() => {
+    if (!isCloudUnlocked) {
+      setSyncStatus(undefined);
+      return;
+    }
+    let active = true;
+    let request = 0;
+    async function refreshSyncStatus() {
+      const current = ++request;
+      const result = await requestVault({ action: "sync-status" }).catch(
+        () => null,
+      );
+      if (active && current === request && result && "sync" in result) {
+        setSyncStatus(result.sync);
+      }
+    }
+    function onSyncChanged(message: { vaultSyncChanged?: boolean }) {
+      if (message.vaultSyncChanged) void refreshSyncStatus();
+    }
+    browser.runtime.onMessage.addListener(onSyncChanged);
+    void refreshSyncStatus();
+    return () => {
+      active = false;
+      browser.runtime.onMessage.removeListener(onSyncChanged);
+    };
+  }, [isCloudUnlocked]);
 
   useEffect(() => {
     if (!vaultUnlocked) return;
@@ -1733,9 +1817,9 @@ function Vault() {
           Vault unlocked.
         </span>
 
-        {showCloudSyncSummary && (
+        {showCloudSyncSummary && syncStatus && (
           <VaultSyncSummary
-            onStatus={setSyncStatus}
+            status={syncStatus}
             suppressAttention={Boolean(firstSyncError)}
           />
         )}

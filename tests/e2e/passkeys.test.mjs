@@ -57,7 +57,7 @@ test("Website Passkeys (WebAuthn FIDO2): confirm + Master Password verification,
     configFile,
     JSON.stringify({ ...config, deviceEnrollment: true }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

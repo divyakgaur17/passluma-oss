@@ -64,7 +64,7 @@ test("Phase 3 Sections 15, 16, and 18: Redesigned Sidebar, Client-Encrypted File
   const configFile = join(out, "auth.json");
   await writeFile(configFile, JSON.stringify(authConfig));
 
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       npm_config_manage_package_manager_versions: "false",

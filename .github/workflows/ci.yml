@@ -17,12 +17,22 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@249970729cb0ef3589644e289644e5dc5ba9c38
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm install --global pnpm@12.21.0
-      - run: pnpm install --frozen-lockfile
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm check
       - run: |
           for pkg in profile devices account inline-auth trusted-browser vault share-link email-auth auth-email-message; do
@@ -41,9 +51,76 @@ jobs:
             --skip-dirs .output --skip-dirs .wxt /src
 
   browser-e2e:
-    name: Browser E2E (Shard ${{ matrix.shard }}/2)
+    name: Browser E2E (Shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e289644e5dc5ba9c38
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm install --global pnpm@12.21.0
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "./packages/*" build && pnpm --filter @passluma/extension build:chrome
+      - name: Resolve Playwright version
+        id: playwright-version
+        shell: bash
+        run: echo "VERSION=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.VERSION }}
+      - run: pnpm exec playwright install --with-deps --no-shell chromium
+      - name: Run Browser E2E Shard ${{ matrix.shard }}
+        run: |
+          case "${{ matrix.shard }}" in
+            1)
+              node --test --test-concurrency=1 \
+                tests/e2e/device-key.test.mjs \
+                tests/e2e/recovery-ui.test.mjs \
+                tests/e2e/vault-ui.test.mjs
+              ;;
+            2)
+              node --test --test-concurrency=1 \
+                tests/e2e/account-lifecycle.test.mjs \
+                tests/e2e/notifications.test.mjs \
+                tests/e2e/password-replace-and-popup-detail.test.mjs \
+                tests/e2e/phase2-features.test.mjs
+              ;;
+            3)
+              node --test --test-concurrency=1 \
+                tests/e2e/passkeys.test.mjs \
+                tests/e2e/popup.test.mjs \
+                tests/e2e/sync-queue.test.mjs
+              ;;
+            4)
+              node --test --test-concurrency=1 \
+                tests/e2e/phase1-vault.test.mjs \
+                tests/e2e/phase3-features.test.mjs
+              ;;
+          esac
+
+  dynamodb-integration:
+    name: DynamoDB Local Integration (Shard ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -52,51 +129,33 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      - uses: actions/setup-node@249970729cb0ef3589644e289644e5dc5ba9c38
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm install --global pnpm@12.21.0
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm exec playwright install --with-deps --no-shell chromium
-      - name: Run Browser E2E Shard ${{ matrix.shard }}
-        run: |
-          if [ "${{ matrix.shard }}" = "1" ]; then
-            node --test --test-concurrency=1 \
-              tests/e2e/account-lifecycle.test.mjs \
-              tests/e2e/device-key.test.mjs \
-              tests/e2e/notifications.test.mjs \
-              tests/e2e/phase1-vault.test.mjs \
-              tests/e2e/phase3-features.test.mjs \
-              tests/e2e/sync-queue.test.mjs
-          else
-            node --test --test-concurrency=1 \
-              tests/e2e/passkeys.test.mjs \
-              tests/e2e/password-replace-and-popup-detail.test.mjs \
-              tests/e2e/phase2-features.test.mjs \
-              tests/e2e/popup.test.mjs \
-              tests/e2e/recovery-ui.test.mjs \
-              tests/e2e/vault-ui.test.mjs
-          fi
-
-  dynamodb-integration:
-    name: DynamoDB Local Integration
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Get pnpm store directory
+        id: pnpm-cache
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+          path: ${{ steps.pnpm-cache.outputs.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm --filter "./packages/*" --filter @passluma/api build
+      - name: Resolve Playwright version
+        id: playwright-version
+        shell: bash
+        run: echo "VERSION=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae
         with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: npm install --global pnpm@12.21.0
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright-version.outputs.VERSION }}
       - run: pnpm exec playwright install --with-deps --no-shell chromium
-      - name: Verify device sessions, account management, cloud vault, and sync with DynamoDB Local
+      - name: Verify DynamoDB Local integration shard ${{ matrix.shard }}
         env:
           PASSLUMA_TEST_DYNAMODB: http://127.0.0.1:8000
         run: |
@@ -105,11 +164,14 @@ jobs:
             -jar DynamoDBLocal.jar -inMemory -sharedDb
           trap 'docker stop passluma-device-test' EXIT
           curl --silent --show-error --max-time 3 --retry 12 --retry-delay 1 --retry-all-errors --output /dev/null "$PASSLUMA_TEST_DYNAMODB"
-          node --test services/api/device-access.integration.mjs
-          node --test services/api/account-management.integration.mjs
-          node --test services/api/vault.integration.mjs
-          node --test services/api/sync.integration.mjs
-          PASSLUMA_TEST_VAULT_SYNC=1 node --test services/api/vault.integration.mjs
+          if [ "${{ matrix.shard }}" = "1" ]; then
+            node --test services/api/device-access.integration.mjs
+            node --test services/api/account-management.integration.mjs
+            node --test services/api/sync.integration.mjs
+          else
+            node --test services/api/vault.integration.mjs
+            PASSLUMA_TEST_VAULT_SYNC=1 node --test services/api/vault.integration.mjs
+          fi
 
   check:
     name: check

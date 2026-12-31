@@ -84,7 +84,7 @@ test("two independent browsers enroll and approve through the device Lambda", as
     configFile,
     JSON.stringify({ ...config, deviceEnrollment: true, deviceSessions: true }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

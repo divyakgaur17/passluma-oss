@@ -166,15 +166,19 @@ export function VaultSyncPanel({
 }
 
 export function VaultSyncSummary({
+  status: externalStatus,
   onStatus,
   suppressAttention = false,
 }: {
-  onStatus: (status: VaultSyncStatus) => void;
+  status?: VaultSyncStatus | undefined;
+  onStatus?: ((status: VaultSyncStatus) => void) | undefined;
   suppressAttention?: boolean;
 }) {
-  const [status, setStatus] = useState<VaultSyncStatus>();
+  const [internalStatus, setInternalStatus] = useState<VaultSyncStatus>();
+  const status = externalStatus ?? internalStatus;
   const showError = useActionToast("error");
   useEffect(() => {
+    if (externalStatus !== undefined) return;
     let active = true;
     let request = 0;
     async function refresh() {
@@ -183,8 +187,8 @@ export function VaultSyncSummary({
         () => null,
       );
       if (active && current === request && result && "sync" in result) {
-        setStatus(result.sync);
-        onStatus(result.sync);
+        setInternalStatus(result.sync);
+        onStatus?.(result.sync);
       }
     }
     function changed(message: { vaultSyncChanged?: boolean }) {
@@ -196,7 +200,7 @@ export function VaultSyncSummary({
       active = false;
       browser.runtime.onMessage.removeListener(changed);
     };
-  }, [onStatus]);
+  }, [externalStatus, onStatus]);
   const isTransientConnectivityIssue = Boolean(
     status?.message &&
       (status.message.startsWith("Offline.") ||

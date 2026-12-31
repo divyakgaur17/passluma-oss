@@ -21,7 +21,7 @@ test("Phase 1 universal vault: Secure Notes templates, Payments, Personal Info, 
     configFile,
     JSON.stringify({ ...config, deviceEnrollment: true }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

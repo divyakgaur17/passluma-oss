@@ -227,7 +227,7 @@ test(
         ...(secureNotesPilot ? { secureNotesPilotSubject: subjectA } : {}),
       }),
     );
-    execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+    execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
       env: {
         ...process.env,
         PASSLUMA_AUTH_CONFIG: configFile,
@@ -1338,7 +1338,15 @@ test(
       !phase5,
     );
     if (phase5) {
-      const tabs = b2Ctx.pages().length;
+      const nonOnboardingPageCount = () =>
+        b2Ctx
+          .pages()
+          .filter(
+            (page) =>
+              !page.url().endsWith("/get-started.html") &&
+              !page.url().endsWith("/account.html#register"),
+          ).length;
+      const tabs = nonOnboardingPageCount();
       await b2Acc.getByRole("button", { name: "Sign in", exact: true }).click();
       await b2Acc.getByLabel("Email address").fill("alice@example.test");
       await b2Acc.getByRole("button", { name: "Send sign-in code" }).click();
@@ -1347,12 +1355,7 @@ test(
       await b2Acc
         .getByRole("heading", { name: "Unlock PassLuma" })
         .waitFor();
-      assert.equal(
-        b2Ctx
-          .pages()
-          .filter((page) => !page.url().endsWith("/get-started.html")).length,
-        tabs,
-      );
+      assert.equal(nonOnboardingPageCount(), tabs);
       assert.equal(emailVerifications, 1);
       assert.equal(
         await b2Acc.getByRole("link", { name: "Pair this browser" }).count(),

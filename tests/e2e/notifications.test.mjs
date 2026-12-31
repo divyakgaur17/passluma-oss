@@ -21,7 +21,7 @@ test("Notifications excludes weak and reused login alerts while Password Health 
     configFile,
     JSON.stringify({ ...config, deviceEnrollment: true }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

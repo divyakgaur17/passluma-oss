@@ -25,7 +25,7 @@ test("unpacked extension registers and confirms with only email and code", async
     configFile,
     JSON.stringify({ ...config, deviceEnrollment: true }),
   );
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,
@@ -109,7 +109,7 @@ test("unpacked extension registers and confirms with only email and code", async
       for (let i = 0; i < 100 && !page; i++) {
         for (const candidate of candidates) {
           await candidate.waitForLoadState("domcontentloaded").catch(() => {});
-          if (candidate.url().includes("/account.html")) {
+          if (candidate.url().endsWith("/account.html")) {
             page = candidate;
             break;
           }
@@ -125,7 +125,7 @@ test("unpacked extension registers and confirms with only email and code", async
   await page.getByRole("button", { name: "Create an account" }).click();
   assert.equal(await page.locator("input[type=password]").count(), 0);
   await page.getByLabel("Email address").fill("tester@example.test");
-  await page.getByRole("button", { name: "Send confirmation code" }).click();
+  await page.getByRole("button", { name: "Next" }).click();
   await page.getByLabel("Confirmation code").fill("123456");
   await page.getByRole("button", { name: "Confirm email" }).click();
   await page.getByRole("alert").filter({ hasText: "didn’t match" }).waitFor();
@@ -437,7 +437,7 @@ test("popup verifies email once and signs back in after sign-out and restart wit
     trustedBrowserClientId: "trustedsynthetic",
   };
   await writeFile(configFile, JSON.stringify(inlineConfig));
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,
@@ -739,7 +739,10 @@ test("popup verifies email once and signs back in after sign-out and restart wit
     .getByRole("heading", { name: "Enter your verification code" })
     .waitFor();
   await popup
-    .getByRole("button", { name: "signin-flow@example.test" })
+    .getByText("signin-flow@example.test", { exact: true })
+    .waitFor();
+  await popup
+    .getByRole("button", { name: "Log in with a different account" })
     .waitFor();
 
   await popup.getByLabel("Verification code").fill("654321");
@@ -921,7 +924,10 @@ test("popup verifies email once and signs back in after sign-out and restart wit
     .waitFor();
   assert.equal(emailRequests, 1);
   await reopenedVault
-    .getByRole("button", { name: "Use a different account" })
+    .getByRole("button", { name: "Log in with a different account" })
+    .click();
+  await reopenedVault
+    .getByRole("option", { name: "--Use other account--" })
     .click();
   await reopenedVault.getByLabel("Email address").fill(email);
   await reopenedVault
@@ -1022,7 +1028,7 @@ test("popup login auto-creates unregistered email on backend and redirects to ac
     emailAuthStart: true,
   };
   await writeFile(configFile, JSON.stringify(startConfig));
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,
@@ -1152,7 +1158,7 @@ test("popup login auto-creates unregistered email on backend and redirects to ac
   directRegister.on("pageerror", (err) => pageErrors.push(err.message));
   await directRegister.goto(`chrome-extension://${id}/account.html#register`);
   await directRegister
-    .getByRole("heading", { name: "Create your account" })
+    .getByRole("heading", { name: "Start using PassLuma for free" })
     .waitFor();
   await directRegister.close();
 
@@ -1208,7 +1214,7 @@ test("popup OTP verification for a new account without a vault opens vault setup
     trustedBrowserClientId: "trustedsynthetic",
   };
   await writeFile(configFile, JSON.stringify(fullConfig));
-  execFileSync("pnpm", ["--filter", "@passluma/extension", "build"], {
+  execFileSync("pnpm", ["--filter", "@passluma/extension", "build:chrome"], {
     env: {
       ...process.env,
       PASSLUMA_AUTH_CONFIG: configFile,

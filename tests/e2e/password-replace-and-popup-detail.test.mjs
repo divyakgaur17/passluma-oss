@@ -29,7 +29,7 @@ test("in-page Replace an existing password overlay + Login updated toast + popup
     JSON.stringify({ ...config, deviceEnrollment: true }),
   );
 
-  execFileSync("pnpm", ["run", "build"], {
+  execFileSync("pnpm", ["run", "build:chrome"], {
     cwd: EXT_DIR,
     env: {
       ...process.env,
