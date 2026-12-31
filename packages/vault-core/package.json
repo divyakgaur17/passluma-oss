@@ -21,7 +21,7 @@
     "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^4.2.0",
     "@zxcvbn-ts/language-en": "^4.1.2",
-    "tldts": "7.6.1",
+    "tldts": "7.6.10",
     "zod": "^4.6.7"
   }
 }
