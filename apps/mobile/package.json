@@ -36,7 +36,7 @@
     "@hot-updater/server": "1.2.11",
     "@types/react": "~19.3.0",
     "dotenv": "^18.0.10",
-    "hot-updater": "1.2.11",
+    "hot-updater": "1.2.12",
     "typescript": "~6.0.3"
   },
   "scripts": {
