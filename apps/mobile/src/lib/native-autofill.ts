@@ -57,6 +57,7 @@ type PassLumaIosSettingsNative = {
   getOrCreateHardwareDPoPPublicJwk?: () => Promise<P256PublicJwk | null>;
   signWithHardwareDPoP?: (payloadBase64Url: string) => Promise<string>;
   deleteHardwareDPoPKey?: () => Promise<boolean>;
+  writeSafariSyncState?: (signedIn: boolean, email: string | null) => Promise<boolean>;
   decryptAllVaultEntries?: (
     vaultKeyBase64Url: string,
     issuer: string,
@@ -78,6 +79,21 @@ function getIosNative(): PassLumaIosSettingsNative | null {
     NativeModules as { PassLumaClipboard?: PassLumaIosSettingsNative }
   ).PassLumaClipboard;
   return mod ?? null;
+}
+
+export async function writeIosSafariSyncState(
+  signedIn: boolean,
+  email: string | null,
+): Promise<boolean> {
+  const iosMod = getIosNative();
+  if (!iosMod || typeof iosMod.writeSafariSyncState !== "function") {
+    return false;
+  }
+  try {
+    return await iosMod.writeSafariSyncState(signedIn, email);
+  } catch {
+    return false;
+  }
 }
 
 export async function decryptAllVaultEntriesNative(

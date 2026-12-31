@@ -22,9 +22,10 @@ PassLuma is an open-source, zero-knowledge password manager built around client-
 
 | Path | Purpose |
 | :--- | :--- |
-| `apps/extension` | WXT / React Chrome MV3 browser extension (popup, vault workspace, inline autofill, passkeys) |
-| `apps/mobile` | Expo / React Native iOS & Android app and native autofill extensions (`native-autofill/`) |
-| `packages/crypto` | Shared Argon2id, AES-256-GCM, recovery proof, sharing, attachment, backup, and frozen test vectors |
+| `apps/extension` | WXT / React Chrome, Firefox, and Safari MV3 browser extension (popup, vault workspace, inline autofill, passkeys) |
+| `apps/desktop` | Tauri v2 macOS desktop app, Swift Touch ID / Secure Enclave DPoP / Keychain security layer, encrypted SQLite vault, and Apple Safari / AutoFill `.appex` targets |
+| `apps/mobile` | Expo / React Native iOS & Android app, native autofill extensions (`native-autofill/`), and iOS Safari Web Extension config (`native-safari/`) |
+| `packages/crypto` | Shared Argon2id, AES-256-GCM, recovery proof, sharing, attachment, backup, PIN wrapping, and frozen test vectors |
 | `packages/vault-core` | Framework-free universal search, password generator, health rules, CSV importer, and schemas |
 | `packages/ui` | Shared Tailwind CSS v4 components and light/dark design tokens |
 | `packages/config` | Shared strict TypeScript configuration |
@@ -32,12 +33,13 @@ PassLuma is an open-source, zero-knowledge password manager built around client-
 | `services/sync-hub` | Cloudflare Durable Object WebSocket nudge relay (never handles plaintext or vault data) |
 | `services/icons` | Cloudflare Worker icon service |
 | `infrastructure/terraform/modules` | Reusable AWS Terraform modules (reference architecture; environment state/configs are kept private) |
-| `tests` | HTTP integration, manifest security, and Playwright Chromium E2E test suites |
-| `docs` | Architecture, API contract (`openapi.yaml`), cryptography protocol, threat model, ADRs, and audit scope |
+| `scripts` | Reproducible Firefox AMO packaging (`package-firefox-amo.mjs`) and Safari Web Extension resource sync (`sync-safari-extension-resources.mjs`) |
+| `tests` | HTTP integration, manifest security, Firefox AMO smoke, and Playwright Chromium E2E test suites |
+| `docs` | API contract (`openapi.yaml`), cryptography protocol, threat model, protocol ADRs, and audit scope |
 
 ## Local Development
 
-Requirements: **Node 24 LTS** (or 26), **pnpm 12.21.0**, and no AWS credentials for local checks.
+Requirements: **Node 24 LTS** (or 26), **pnpm 12.21.0**, and no AWS credentials for local checks (Rust / Xcode required only for native macOS builds).
 
 ```sh
 pnpm install --frozen-lockfile
@@ -52,14 +54,22 @@ curl -fsS http://127.0.0.1:4310/api/v1/health
 # {"status":"ok"}
 ```
 
-### Browser Extension
+### Browser Extension (Chrome, Firefox, Safari)
 
 ```sh
 pnpm build
-# Load apps/extension/.output/chrome-mv3 via chrome://extensions (Developer mode -> Load unpacked)
+# Chrome:  load apps/extension/.output/chrome-mv3 via chrome://extensions (Developer mode -> Load unpacked)
+# Firefox: load apps/extension/.output/firefox-mv3 via about:debugging
 ```
 
-For live development, run `pnpm dev:extension` and load `apps/extension/.output/chrome-mv3-dev`.
+For live development, run `pnpm dev:extension` (Chrome) or `pnpm dev:firefox` (Firefox). To build reproducible Firefox AMO archives, run `pnpm package:firefox`.
+
+### Desktop App (macOS)
+
+```sh
+pnpm build:desktop
+pnpm test:desktop:rust
+```
 
 ### Mobile App
 

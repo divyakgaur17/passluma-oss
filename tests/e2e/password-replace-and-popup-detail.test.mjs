@@ -347,7 +347,7 @@ test("in-page Replace an existing password overlay + Login updated toast + popup
         firstName: "",
         lastName: "",
         emails: [],
-        phones: ["70147 63882"],
+        phones: ["98765 43210"],
         notes: "",
         favorite: false,
         custom: [
@@ -421,7 +421,7 @@ test("in-page Replace an existing password overlay + Login updated toast + popup
   const registerTexts = await extractShadowText();
   assert.ok(registerTexts.includes("Email"));
   assert.ok(registerTexts.includes("alice@example.com"));
-  assert.ok(registerTexts.includes("+91 70147 63882"));
+  assert.ok(registerTexts.includes("+91 98765 43210"));
   assert.ok(registerTexts.includes("jio (Cell)"));
   assert.ok(!registerTexts.includes("Log in as"));
   assert.ok(!registerTexts.includes("crunchyroll.com"));
@@ -431,9 +431,9 @@ test("in-page Replace an existing password overlay + Login updated toast + popup
   await regPage.keyboard.press("ArrowDown");
   await regPage.keyboard.press("Enter");
   await regPage.waitForFunction(
-    () => globalThis.document.querySelector("#reg-email")?.value === "+91 70147 63882",
+    () => globalThis.document.querySelector("#reg-email")?.value === "+91 98765 43210",
   );
-  assert.equal(await regPage.locator("#reg-email").inputValue(), "+91 70147 63882");
+  assert.equal(await regPage.locator("#reg-email").inputValue(), "+91 98765 43210");
 
   await regPage.goto("https://sso.crunchyroll.com/login");
   await regPage.locator("#login-email").click();

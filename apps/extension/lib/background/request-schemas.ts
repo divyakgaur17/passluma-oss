@@ -292,6 +292,10 @@ export const vaultRequestSchema = z.discriminatedUnion("action", [
     sessionId: z.string().min(1).max(256),
   }),
   z.object({
+    action: z.literal("unlock-biometric"),
+    sessionId: z.string().min(1).max(256).optional(),
+  }),
+  z.object({
     action: z.literal("unlock-recovery"),
     recoveryKey: z.string().min(1).max(256),
     sessionId: z.string().min(1).max(256).optional(),

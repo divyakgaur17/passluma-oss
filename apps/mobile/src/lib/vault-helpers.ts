@@ -260,7 +260,7 @@ function alphaBucket(title: string): string {
  * - `all` / `logins`: `Suggested` (favorites or recently used) + `#` / `A`-`Z` alphabetical sections.
  * - `payments`: grouped by `CARDS`, `BANK ACCOUNTS`, `UPI`.
  * - `ids`: grouped by uppercase document type (e.g. `PASSPORT`).
- * - `notes` / `personal`: single or subtype-grouped card matching `UI_DESIGN_GUIDE.md`.
+ * - `notes` / `personal`: single or subtype-grouped card.
  */
 export function buildVaultSections(
   entries: readonly MobileVaultEntry[],

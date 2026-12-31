@@ -3,108 +3,188 @@ import { browser } from "wxt/browser";
 export const BROWSER_PASSWORD_MANAGER_OVERRIDE_KEY =
   "passluma.browser-password-manager-override";
 
-interface ChromePrivacySettingDetails {
+interface PrivacySettingDetails {
   value?: unknown;
   levelOfControl?: string;
 }
 
-interface ChromePrivacySetting {
+interface PrivacySetting {
   get(
     details: Record<string, never>,
-    callback?: (result: ChromePrivacySettingDetails) => void,
-  ): Promise<ChromePrivacySettingDetails> | void;
+    callback?: (result: PrivacySettingDetails) => void,
+  ): Promise<PrivacySettingDetails> | void;
   set(
-    details: { value: boolean; scope?: "regular" },
+    details: { value: boolean },
     callback?: () => void,
   ): Promise<void> | void;
   clear(
-    details: { scope?: "regular" },
+    details: Record<string, never>,
     callback?: () => void,
   ): Promise<void> | void;
 }
 
-function getPasswordSavingSetting(): ChromePrivacySetting | null {
+interface ResolvedPrivacySetting {
+  setting: PrivacySetting;
+  promiseOnly: boolean;
+}
+
+function getPasswordSavingSetting(): ResolvedPrivacySetting | null {
+  // Firefox exposes Promise-only `browser.privacy` (passing a callback arg or
+  // Chrome's `scope` property throws a WebExtension schema TypeError).
+  const browserGlobal = (
+    globalThis as {
+      browser?: {
+        privacy?: {
+          services?: {
+            passwordSavingEnabled?: PrivacySetting;
+          };
+        };
+      };
+    }
+  ).browser;
+  const firefoxSetting = browserGlobal?.privacy?.services?.passwordSavingEnabled;
+  if (firefoxSetting) {
+    return { setting: firefoxSetting, promiseOnly: true };
+  }
+
   const chromeGlobal = (
     globalThis as {
       chrome?: {
         privacy?: {
           services?: {
-            passwordSavingEnabled?: ChromePrivacySetting;
+            passwordSavingEnabled?: PrivacySetting;
           };
         };
       };
     }
   ).chrome;
-  return chromeGlobal?.privacy?.services?.passwordSavingEnabled ?? null;
+  const chromeSetting = chromeGlobal?.privacy?.services?.passwordSavingEnabled;
+  if (chromeSetting) {
+    return { setting: chromeSetting, promiseOnly: false };
+  }
+
+  return null;
 }
 
-function readSetting(
-  setting: ChromePrivacySetting,
-): Promise<ChromePrivacySettingDetails> {
+async function readSetting(
+  resolved: ResolvedPrivacySetting,
+): Promise<PrivacySettingDetails> {
+  if (resolved.promiseOnly) {
+    return (await resolved.setting.get({})) ?? {};
+  }
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (value: PrivacySettingDetails) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     try {
-      const maybePromise = setting.get({}, (result) => {
+      const maybePromise = resolved.setting.get({}, (result) => {
         const lastError = (
-          globalThis as { chrome?: { runtime?: { lastError?: { message?: string } } } }
+          globalThis as {
+            chrome?: { runtime?: { lastError?: { message?: string } } };
+          }
         ).chrome?.runtime?.lastError;
         if (lastError) {
-          reject(new Error(lastError.message ?? "privacy.get failed"));
+          fail(new Error(lastError.message ?? "privacy.get failed"));
           return;
         }
-        resolve(result ?? {});
+        finish(result ?? {});
       });
       if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(resolve, reject);
+        maybePromise.then((res) => finish(res ?? {}), fail);
       }
     } catch (error) {
-      reject(error);
+      fail(error);
     }
   });
 }
 
-function setSetting(
-  setting: ChromePrivacySetting,
+async function setSetting(
+  resolved: ResolvedPrivacySetting,
   value: boolean,
 ): Promise<void> {
+  // Omit `scope` so both Firefox (which rejects `scope`) and Chromium (which
+  // defaults `scope` to `"regular"`) work identically.
+  if (resolved.promiseOnly) {
+    await resolved.setting.set({ value });
+    return;
+  }
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     try {
-      const maybePromise = setting.set({ value, scope: "regular" }, () => {
+      const maybePromise = resolved.setting.set({ value }, () => {
         const lastError = (
-          globalThis as { chrome?: { runtime?: { lastError?: { message?: string } } } }
+          globalThis as {
+            chrome?: { runtime?: { lastError?: { message?: string } } };
+          }
         ).chrome?.runtime?.lastError;
         if (lastError) {
-          reject(new Error(lastError.message ?? "privacy.set failed"));
+          fail(new Error(lastError.message ?? "privacy.set failed"));
           return;
         }
-        resolve();
+        finish();
       });
       if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(resolve, reject);
+        maybePromise.then(finish, fail);
       }
     } catch (error) {
-      reject(error);
+      fail(error);
     }
   });
 }
 
-function clearSetting(setting: ChromePrivacySetting): Promise<void> {
+async function clearSetting(resolved: ResolvedPrivacySetting): Promise<void> {
+  if (resolved.promiseOnly) {
+    await resolved.setting.clear({});
+    return;
+  }
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
     try {
-      const maybePromise = setting.clear({ scope: "regular" }, () => {
+      const maybePromise = resolved.setting.clear({}, () => {
         const lastError = (
-          globalThis as { chrome?: { runtime?: { lastError?: { message?: string } } } }
+          globalThis as {
+            chrome?: { runtime?: { lastError?: { message?: string } } };
+          }
         ).chrome?.runtime?.lastError;
         if (lastError) {
-          reject(new Error(lastError.message ?? "privacy.clear failed"));
+          fail(new Error(lastError.message ?? "privacy.clear failed"));
           return;
         }
-        resolve();
+        finish();
       });
       if (maybePromise && typeof maybePromise.then === "function") {
-        maybePromise.then(resolve, reject);
+        maybePromise.then(finish, fail);
       }
     } catch (error) {
-      reject(error);
+      fail(error);
     }
   });
 }

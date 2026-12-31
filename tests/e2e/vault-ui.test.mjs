@@ -2701,11 +2701,11 @@ test(
 
     const accountRows = [
       {
-        title: "Google Divya",
+        title: "Google Alice",
         url: "https://accounts.example.test",
-        username: "divyak17",
+        username: "alice17",
         email: "alice@example.com",
-        password: "DivyaPass#2026!Vault",
+        password: "AlicePass#2026!Vault",
       },
       {
         title: "Google Admin",
@@ -2714,10 +2714,10 @@ test(
         password: "AdminPass#2026!Vault",
       },
       {
-        title: "Google Anvi",
+        title: "Google Carol",
         url: "https://accounts.example.test",
-        username: "anvi@example.test",
-        password: "AnviPass#2026!Vault",
+        username: "carol@example.test",
+        password: "CarolPass#2026!Vault",
       },
     ];
     for (const row of accountRows) {
@@ -2897,7 +2897,7 @@ test(
     await site.waitForFunction(
       () =>
         globalThis.document.querySelector("#pwd")?.value ===
-        "DivyaPass#2026!Vault",
+        "AlicePass#2026!Vault",
     );
 
     // Manually entered email on step 1 surfaces at the top on password-only step 2.
@@ -2948,7 +2948,7 @@ test(
     await site.waitForFunction(
       () =>
         globalThis.document.querySelector("#spa-pw")?.value ===
-        "DivyaPass#2026!Vault",
+        "AlicePass#2026!Vault",
     );
 
     // Account chooser click carries the chosen email to the password step.
@@ -2995,7 +2995,7 @@ test(
     await site.waitForFunction(
       () =>
         globalThis.document.querySelector("#pwd")?.value ===
-        "DivyaPass#2026!Vault",
+        "AlicePass#2026!Vault",
     );
 
     // Single-page prefilled text field matching email prioritizes and fills password without error.
@@ -3019,7 +3019,7 @@ test(
     await site.waitForFunction(
       () =>
         globalThis.document.querySelector("#pwd")?.value ===
-        "DivyaPass#2026!Vault",
+        "AlicePass#2026!Vault",
     );
     assert.equal(
       await site.locator("#user-text").inputValue(),
@@ -3110,7 +3110,7 @@ test(
     await site.waitForFunction(
       () =>
         globalThis.document.querySelector("#pwd")?.value ===
-        "DivyaPass#2026!Vault",
+        "AlicePass#2026!Vault",
     );
     assert.equal(
       await site.locator("#email").inputValue(),
@@ -3520,18 +3520,15 @@ test(
       .getByRole("heading", { name: "Password Health", exact: true })
       .waitFor();
 
-    // Onboarding standalone page opens cleanly and guides toolbar pinning.
-    const getStartedPage = await expired.restarted.newPage();
-    await getStartedPage.goto(
-      `chrome-extension://${EXTENSION_ID}/get-started.html`,
+    // Onboarding directly opens the signup screen matching the target UX.
+    const signupPage = await expired.restarted.newPage();
+    await signupPage.goto(
+      `chrome-extension://${EXTENSION_ID}/account.html#register`,
     );
-    await getStartedPage
-      .getByRole("heading", { name: "Pin PassLuma to your Chrome toolbar" })
+    await signupPage
+      .getByRole("heading", { name: "Start using PassLuma for free" })
       .waitFor();
-    await getStartedPage
-      .getByLabel("I pinned PassLuma to my toolbar")
-      .check();
-    await getStartedPage.close();
+    await signupPage.close();
 
     stage = "password-change-and-signout";
     // Local master password change + unlock verification + confirmation check.

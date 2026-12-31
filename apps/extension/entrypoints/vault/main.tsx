@@ -35,7 +35,8 @@ import {
 import { startBackgroundRetry } from "../../lib/background-retry";
 import { resolveVaultFeatureFlags } from "../../lib/config";
 import { EnrollmentError } from "../../lib/device-enrollment";
-import { registration } from "../../lib/registration";
+import { EmailAuthError, registration } from "../../lib/registration";
+import { safariEnsureOriginPermission } from "../../lib/safari-native-bridge";
 import {
   applyThemePreference,
   copyWithAutoClear,
@@ -1121,7 +1122,11 @@ function Vault() {
           setSetupNote("");
           setSessionId(session.sessionId);
         }
-      } catch {
+      } catch (cause) {
+        console.error(
+          "[PassLuma vault] Failed to load vault state:",
+          cause instanceof Error ? cause.name : typeof cause,
+        );
         if (active && current === requestId)
           setFormError("Couldn’t read the local vault.");
       }
@@ -1359,6 +1364,11 @@ function Vault() {
               ? status.trustedBrowserEmail
               : undefined
           }
+          trustedBrowserEmails={
+            status && "trustedBrowserEmails" in status
+              ? status.trustedBrowserEmails
+              : undefined
+          }
           browserSignInFailed={emptyCloudState === "browser-sign-in-failed"}
           showDeviceRecovery={
             !config?.browserSignIn || emptyCloudState === "emergency-recovery"
@@ -1410,8 +1420,18 @@ function Vault() {
           offlineSession={offlineSession}
           {...(accounts
             ? {
-                onStartEmailSignIn: (email: string) =>
-                  accounts.startInlineSignIn(email),
+                onStartEmailSignIn: async (email: string) => {
+                  const allowed = await safariEnsureOriginPermission(
+                    config?.turnstileVerifyUrl,
+                  );
+                  if (!allowed) {
+                    throw new EmailAuthError(
+                      "SafariSiteAccessRequiredException",
+                      "Allow PassLuma on passluma.com in Safari Settings to complete security verification.",
+                    );
+                  }
+                  return accounts.startInlineSignIn(email);
+                },
                 onVerifyEmailCode: async (challenge, code) => {
                   const signedIn = await accounts.completeInlineSignIn(
                     challenge,
@@ -1484,10 +1504,17 @@ function Vault() {
     );
   }
 
-  if (!itemsReady && !listError) {
+  if (loadingLogins && !listError && !firstSyncError) {
     return (
       <>
-        <PassLumaLoader fullScreen label="Opening your vault…" />
+        <PassLumaLoader
+          fullScreen
+          label={
+            needsFirstSync
+              ? "Syncing your encrypted vault…"
+              : "Opening your vault…"
+          }
+        />
         {signOutModal}
       </>
     );

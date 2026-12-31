@@ -74,7 +74,7 @@ paths:
   "/user/me":
     get:
       summary: Read own profile
-      x-status: deployed-development
+      x-status: implemented
       x-required-scope: passluma/profile.read
       security:
         - CognitoAccessToken: []
@@ -93,7 +93,7 @@ paths:
           "$ref": "#/components/responses/Error403"
         "429":
           "$ref": "#/components/responses/Error429"
-      x-authorization: Active account with authenticatorState disabled. Enrolled accounts are denied pending step-up support.
+      x-authorization: Active account (requires TOTP step-up when enrolled).
     patch:
       summary: Update permitted profile fields
       x-status: design
@@ -199,7 +199,7 @@ paths:
   "/devices/register/challenge":
     post:
       summary: Prepare first-device enrollment
-      x-status: deployed-development
+      x-status: implemented
       x-required-scope: passluma/devices.enroll
       security:
         - CognitoAccessToken: []
@@ -242,7 +242,7 @@ paths:
   "/devices/register":
     post:
       summary: Register the first device
-      x-status: deployed-development
+      x-status: implemented
       x-required-scope: passluma/devices.enroll
       security:
         - CognitoAccessToken: []
@@ -680,7 +680,7 @@ paths:
           description: Replacement device enrolled and wrapped vault returned
   "/vault/browser/challenge":
     post:
-      summary: Start sign-in on a fresh browser in the sync pilot
+      summary: Start sign-in on a fresh browser
       description: Requires fresh account verification and the enrolled authenticator when present. Returns a device-bound challenge and the vault's Argon2id salt and parameters.
       x-status: implemented-local
       x-required-scope: passluma/vault.access
@@ -1507,7 +1507,7 @@ components:
       type: apiKey
       in: header
       name: DPoP
-      description: ES256 DPoP proof bound to the Cognito token, method, destination and SHA-256 body_hash. See the Phase 2 device decision for replay limits and session checks.
+      description: ES256 DPoP proof bound to the Cognito token, method, destination and SHA-256 body_hash. Verify timestamp window and single-use proof receipt checks in the device proof handler.
     CognitoAccessToken:
       type: http
       scheme: bearer

@@ -1,4 +1,8 @@
-import type { AuthenticatorMode, SessionKeySealer } from "@passluma/crypto";
+import {
+  toBase64Url,
+  type AuthenticatorMode,
+  type SessionKeySealer,
+} from "@passluma/crypto";
 import type { SyncedNotificationState } from "./account-events-schema";
 import { deviceAccess, signedDeviceRequest } from "./device-access";
 import { browser } from "wxt/browser";
@@ -14,9 +18,16 @@ import {
   writeRememberedAccount,
   writeVaultAccountEmail,
 } from "./vault-store";
+import {
+  isSafariExtensionRuntime,
+  safariEnsureOriginPermission,
+  safariSupportsNativeNetwork,
+} from "./safari-native-bridge";
 import { requestVault } from "./vault-messages";
 import {
+  findBrowserAccountByEmail,
   findDeviceKey,
+  listBrowserAccounts,
   readBrowserAccount,
   rememberBrowserAccount,
 } from "./device-key";
@@ -52,6 +63,179 @@ export type ActiveAccountInfo = {
   session: AccountView | null;
   offlineSession: boolean;
 };
+
+const TAB_TURNSTILE_TIMEOUT_MS = 120_000;
+
+async function obtainTabTurnstileToken(
+  verifyUrlString: string,
+): Promise<string> {
+  if (typeof browser.tabs?.create !== "function") {
+    throw new EmailAuthError(
+      "HumanVerificationRequiredException",
+      "Browser security verification is unavailable in this window.",
+    );
+  }
+  const stateBytes = new Uint8Array(18);
+  crypto.getRandomValues(stateBytes);
+  const expectedState = toBase64Url(stateBytes);
+  const verifyUrl = new URL(verifyUrlString);
+  verifyUrl.searchParams.set("mode", "safari-ext");
+  verifyUrl.searchParams.set("state", expectedState);
+  const expectedBase = `${verifyUrl.origin}${verifyUrl.pathname}`;
+
+  let returnTabId: number | undefined;
+  try {
+    const activeTabs = await browser.tabs.query?.({
+      active: true,
+      currentWindow: true,
+    });
+    if (typeof activeTabs?.[0]?.id === "number") {
+      returnTabId = activeTabs[0].id;
+    }
+  } catch {
+    // Best effort only.
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    let settled = false;
+    let verifyTabId: number | undefined;
+
+    const cleanup = () => {
+      clearTimeout(timeoutId);
+      browser.runtime?.onMessage?.removeListener?.(onMessage);
+      browser.tabs?.onUpdated?.removeListener?.(onUpdated);
+      browser.tabs?.onRemoved?.removeListener?.(onRemoved);
+    };
+
+    const closeAndRefocus = () => {
+      if (verifyTabId !== undefined) {
+        void browser.tabs?.remove?.(verifyTabId)?.catch?.(() => undefined);
+      }
+      if (returnTabId !== undefined && returnTabId !== verifyTabId) {
+        void browser.tabs
+          ?.update?.(returnTabId, { active: true })
+          ?.catch?.(() => undefined);
+      }
+    };
+
+    const finish = (token: string) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      closeAndRefocus();
+      resolve(token);
+    };
+
+    const fail = (error: EmailAuthError, shouldCloseTab = false) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (shouldCloseTab) {
+        closeAndRefocus();
+      } else if (returnTabId !== undefined && returnTabId !== verifyTabId) {
+        void browser.tabs
+          ?.update?.(returnTabId, { active: true })
+          ?.catch?.(() => undefined);
+      }
+      reject(error);
+    };
+
+    const onMessage = (
+      message: unknown,
+      sender: {
+        tab?: { id?: number | undefined } | undefined;
+        url?: string | undefined;
+      },
+    ) => {
+      if (!message || typeof message !== "object") return;
+      const payload = (
+        message as {
+          passLumaTurnstileResult?: { state?: unknown; token?: unknown };
+        }
+      ).passLumaTurnstileResult;
+      if (!payload || typeof payload !== "object") return;
+      if (
+        verifyTabId !== undefined &&
+        typeof sender.tab?.id === "number" &&
+        sender.tab.id !== verifyTabId
+      ) {
+        return;
+      }
+      const senderUrl = sender.url ?? "";
+      if (!senderUrl.startsWith(expectedBase)) return;
+      if (payload.state !== expectedState) return;
+      if (typeof payload.token !== "string" || !payload.token.trim()) return;
+      finish(payload.token.trim());
+    };
+
+    const onUpdated = (
+      tabId: number,
+      changeInfo: { url?: string | undefined },
+      tab?: { url?: string | undefined },
+    ) => {
+      if (verifyTabId === undefined || tabId !== verifyTabId) return;
+      const rawUrl = changeInfo.url ?? tab?.url;
+      if (!rawUrl || !rawUrl.startsWith(expectedBase)) return;
+      try {
+        const parsed = new URL(rawUrl);
+        if (`${parsed.origin}${parsed.pathname}` !== expectedBase) return;
+        const hashParams = new URLSearchParams(parsed.hash.replace(/^#/, ""));
+        const state = hashParams.get("state");
+        const token = hashParams.get("turnstileToken")?.trim();
+        if (state === expectedState && token) {
+          finish(token);
+        }
+      } catch {
+        // Ignore malformed intermediate URLs.
+      }
+    };
+
+    const onRemoved = (tabId: number) => {
+      if (verifyTabId === undefined || tabId !== verifyTabId) return;
+      fail(
+        new EmailAuthError(
+          "HumanVerificationRequiredException",
+          "Verification cancelled.",
+        ),
+        false,
+      );
+    };
+
+    const timeoutId = setTimeout(() => {
+      fail(
+        new EmailAuthError(
+          "HumanVerificationRequiredException",
+          "Security verification timed out. Please try again.",
+        ),
+        true,
+      );
+    }, TAB_TURNSTILE_TIMEOUT_MS);
+
+    browser.runtime?.onMessage?.addListener?.(onMessage);
+    browser.tabs?.onUpdated?.addListener?.(onUpdated);
+    browser.tabs?.onRemoved?.addListener?.(onRemoved);
+
+    void browser.tabs
+      .create({ url: verifyUrl.href, active: true })
+      .then((created) => {
+        if (typeof created?.id === "number") {
+          verifyTabId = created.id;
+          if (settled) {
+            void browser.tabs?.remove?.(created.id)?.catch?.(() => undefined);
+          }
+        }
+      })
+      .catch(() => {
+        fail(
+          new EmailAuthError(
+            "HumanVerificationRequiredException",
+            "Could not open browser security verification.",
+          ),
+          false,
+        );
+      });
+  });
+}
 
 export function accountSession(config: AuthConfig) {
   const key = "account.session.v1." + config.poolId + "." + config.clientId;
@@ -373,12 +557,16 @@ export function accountSession(config: AuthConfig) {
       config.trustedBrowserClientId
         ? (await readBrowserAccount(issuer))?.email
         : undefined,
+    trustedBrowserEmails: async () =>
+      config.trustedBrowserClientId
+        ? (await listBrowserAccounts(issuer)).map((entry) => entry.email)
+        : [],
     signInWithTrustedBrowser: (email: string, password: string) =>
       saveInlineSession(async () => {
         const hint = config.trustedBrowserClientId
-          ? await readBrowserAccount(issuer)
+          ? await findBrowserAccountByEmail(issuer, email)
           : undefined;
-        if (!inline || !hint || hint.email !== email)
+        if (!inline || !hint)
           throw new Error("Unknown browser account");
         const pair = await findDeviceKey(hint.owner);
         if (!pair) throw new BrowserVerificationRequired();
@@ -393,30 +581,42 @@ export function accountSession(config: AuthConfig) {
       if (!inline) throw new Error("Inline sign-in unavailable");
       let turnstileToken: string | undefined;
       if (config.turnstileVerifyUrl) {
-        const redirectUri = browser.identity.getRedirectURL("turnstile");
-        const verifyUrl = new URL(config.turnstileVerifyUrl);
-        verifyUrl.searchParams.set("redirect_uri", redirectUri);
-        const callbackUrl = await browser.identity.launchWebAuthFlow({
-          url: verifyUrl.href,
-          interactive: true,
-        });
-        if (!callbackUrl)
-          throw new EmailAuthError(
-            "HumanVerificationRequiredException",
-            "Verification cancelled.",
+        const hasIdentityWebAuthFlow =
+          !isSafariExtensionRuntime() &&
+          typeof browser.identity?.getRedirectURL === "function" &&
+          typeof browser.identity?.launchWebAuthFlow === "function";
+        if (hasIdentityWebAuthFlow) {
+          const redirectUri = browser.identity.getRedirectURL("turnstile");
+          const verifyUrl = new URL(config.turnstileVerifyUrl);
+          verifyUrl.searchParams.set("redirect_uri", redirectUri);
+          const callbackUrl = await browser.identity.launchWebAuthFlow({
+            url: verifyUrl.href,
+            interactive: true,
+          });
+          if (!callbackUrl)
+            throw new EmailAuthError(
+              "HumanVerificationRequiredException",
+              "Verification cancelled.",
+            );
+          const callback = new URL(callbackUrl);
+          if (callback.origin + callback.pathname !== redirectUri) {
+            throw new EmailAuthError(
+              "HumanVerificationRequiredException",
+              "Unexpected verification callback.",
+            );
+          }
+          const hashParams = new URLSearchParams(
+            callback.hash.replace(/^#/, ""),
           );
-        const callback = new URL(callbackUrl);
-        if (callback.origin + callback.pathname !== redirectUri) {
-          throw new EmailAuthError(
-            "HumanVerificationRequiredException",
-            "Unexpected verification callback.",
+          turnstileToken =
+            hashParams.get("turnstileToken") ??
+            callback.searchParams.get("turnstileToken") ??
+            undefined;
+        } else {
+          turnstileToken = await obtainTabTurnstileToken(
+            config.turnstileVerifyUrl,
           );
         }
-        const hashParams = new URLSearchParams(callback.hash.replace(/^#/, ""));
-        turnstileToken =
-          hashParams.get("turnstileToken") ??
-          callback.searchParams.get("turnstileToken") ??
-          undefined;
         if (!turnstileToken) {
           throw new EmailAuthError(
             "HumanVerificationRequiredException",
@@ -426,8 +626,21 @@ export function accountSession(config: AuthConfig) {
       }
       return inline.start(email, turnstileToken);
     },
-    completeInlineSignIn: (challenge: EmailChallenge, code: string) =>
-      saveInlineSession(() => inline?.complete(challenge, code), true),
+    async completeInlineSignIn(challenge: EmailChallenge, code: string) {
+      // Check access to Cognito signing keys (via Safari host permission or the
+      // allowlisted native SafariWebExtensionHandler JWKS bridge) before
+      // consuming a one-time email verification code.
+      const hasSigningKeyAccess =
+        (await safariEnsureOriginPermission(origins(config).idp)) ||
+        (await safariSupportsNativeNetwork());
+      if (!hasSigningKeyAccess) {
+        throw new EmailAuthError(
+          "SafariIdentityAccessRequiredException",
+          "Allow access to the Cognito signing keys in Safari.",
+        );
+      }
+      return saveInlineSession(() => inline?.complete(challenge, code), true);
+    },
     continueSignup: (email: string, confirmation: string) =>
       saveInlineSession(
         () => inline?.continueSignup(email, confirmation),

@@ -15,10 +15,12 @@ vi.mock("wxt/browser", () => ({
 import {
   activeHttpsTab,
   activeWebTab,
+  fillLogin,
   fillPaymentCardOnTab,
   isAllowedWebOrigin,
   loginTargetSchema,
   probeFormAutofill,
+  probeLoginFrame,
 } from "./browser-autofill";
 
 describe("browser-autofill origin and target guards", () => {
@@ -77,12 +79,47 @@ describe("browser-autofill origin and target guards", () => {
 
     expect(
       loginTargetSchema.safeParse({
+        tabId: 1,
+        frameId: 0,
+        origin: "https://example.com",
+        token: crypto.randomUUID(),
+      }).success,
+    ).toBe(true);
+
+    expect(
+      loginTargetSchema.safeParse({
         tabId: -1,
         documentId: "doc-1",
         origin: "https://example.com",
         token: "not-a-uuid",
       }).success,
     ).toBe(false);
+  });
+
+  test("probeLoginFrame and fillLogin fall back to frameIds when documentId is absent (Firefox < 153)", async () => {
+    const token = crypto.randomUUID();
+    executeScriptMock
+      .mockResolvedValueOnce([{ frameId: 0, result: token }])
+      .mockResolvedValueOnce([{ frameId: 0, result: true }]);
+
+    const target = await probeLoginFrame({
+      tabId: 42,
+      topOrigin: "https://example.com",
+      origin: "https://example.com",
+      frameId: 0,
+    });
+    expect(target).toEqual({
+      tabId: 42,
+      topOrigin: "https://example.com",
+      origin: "https://example.com",
+      frameId: 0,
+      token,
+    });
+
+    const ok = await fillLogin(target!, "alice", "s3cr3t");
+    expect(ok).toBe(true);
+    const fillCall = executeScriptMock.mock.calls.at(-1)?.[0];
+    expect(fillCall?.target).toEqual({ tabId: 42, frameIds: [0] });
   });
 
   test("fillPaymentCardOnTab restricts fill to a single frame origin instead of broadcasting cross-origin", async () => {

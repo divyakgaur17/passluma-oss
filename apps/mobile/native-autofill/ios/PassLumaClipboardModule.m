@@ -75,4 +75,9 @@ RCT_EXTERN_METHOD(signWithHardwareDPoP:(NSString *)payloadBase64Url
 RCT_EXTERN_METHOD(deleteHardwareDPoPKey:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(writeSafariSyncState:(BOOL)signedIn
+                  email:(NSString * _Nullable)email
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject)
+
 @end

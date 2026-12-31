@@ -26,6 +26,7 @@ const AUTOFILL_VAULT_ACTIONS = new Set([
 
 const QUICK_ACCESS_VAULT_ACTIONS = new Set([
   "unlock",
+  "unlock-biometric",
   "verify-master-password",
   "list-items",
   "list-vault-items",
@@ -98,6 +99,18 @@ export function canPageChangeVault(
   return page === pages.popupPage && QUICK_ACCESS_VAULT_ACTIONS.has(action);
 }
 
+const ALLOWED_EXTENSION_PROTOCOLS = new Set([
+  "chrome-extension:",
+  "moz-extension:",
+  "safari-web-extension:",
+]);
+
+function isActiveDocumentLifecycle(
+  documentLifecycle: string | undefined,
+): boolean {
+  return documentLifecycle === undefined || documentLifecycle === "active";
+}
+
 function isExtensionSubframeUrlMatch(
   url: string | undefined,
   origin: string | undefined,
@@ -110,10 +123,10 @@ function isExtensionSubframeUrlMatch(
   try {
     const parsed = new URL(cleanUrl);
     const expectedPath = new URL(expectedPage).pathname;
-    // Support Chrome MV3 `use_dynamic_url: true` dynamic extension origins
-    // (caller enforces sender.id === browser.runtime.id).
+    // Support Chrome MV3 `use_dynamic_url: true` dynamic extension origins and
+    // Firefox `moz-extension:` origins (caller enforces sender.id === browser.runtime.id).
     return (
-      parsed.protocol === "chrome-extension:" &&
+      ALLOWED_EXTENSION_PROTOCOLS.has(parsed.protocol) &&
       parsed.pathname === expectedPath &&
       origin === parsed.origin
     );
@@ -135,7 +148,7 @@ export function isInlineSearchClaimSenderValid(
         pages.extensionOrigin,
       ) &&
       sender.frameId !== 0 &&
-      sender.documentLifecycle === "active",
+      isActiveDocumentLifecycle(sender.documentLifecycle),
   );
 }
 
@@ -157,6 +170,6 @@ export function isInlineSearchAllSenderValid(
         pages.extensionOrigin,
       ) &&
       sender.frameId === session.frameId &&
-      sender.documentLifecycle === "active",
+      isActiveDocumentLifecycle(sender.documentLifecycle),
   );
 }

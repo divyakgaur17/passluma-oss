@@ -1,7 +1,7 @@
 # Phase 3 Security Design & Threat Model: End-to-End Encrypted Sharing Center
 
 Date: 2026-11-30
-Status: Accepted (Phase 3 — Section 15)
+Status: Accepted
 
 ## 1. Scope and Security Objectives
 

@@ -55,6 +55,7 @@
       "expo-router",
       "expo-sqlite",
       "./plugins/with-passluma-autofill.cjs",
+      "./plugins/with-passluma-safari-extension.cjs",
       "react-native-quick-crypto",
       [
         "@hot-updater/expo",

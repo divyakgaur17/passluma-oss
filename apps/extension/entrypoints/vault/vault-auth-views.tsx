@@ -18,12 +18,17 @@ import {
   StatusBanner,
 } from "@passluma/ui";
 import { AuthScreenShell } from "../../components/auth-screen-shell";
+import { AccountSelector } from "../../components/account-selector";
 import type { EmailChallenge, EmailStartResult } from "../../lib/inline-auth";
 import { registrationError } from "../../lib/registration";
 import {
   requestVault,
   type VaultUnlockedStatus,
 } from "../../lib/vault-messages";
+import {
+  isSafariExtensionRuntime,
+  safariGetHostSyncState,
+} from "../../lib/safari-native-bridge";
 
 const VAULT_PENDING_AUTH_KEY = "passluma.vault.pendingAuth.v1";
 const PENDING_AUTH_TTL_MS = 14 * 60 * 1000;
@@ -221,6 +226,7 @@ export function VaultAuthShell({
   freshSignInNeeded,
   showSignInEntry,
   trustedBrowserEmail,
+  trustedBrowserEmails,
   browserSignInFailed,
   showDeviceRecovery,
   emergencyDeviceRecovery,
@@ -256,6 +262,7 @@ export function VaultAuthShell({
   freshSignInNeeded: boolean;
   showSignInEntry: boolean;
   trustedBrowserEmail: string | undefined;
+  trustedBrowserEmails?: string[] | undefined;
   browserSignInFailed: boolean;
   showDeviceRecovery: boolean;
   emergencyDeviceRecovery: boolean;
@@ -286,6 +293,41 @@ export function VaultAuthShell({
   setError: (msg: string) => void;
 }) {
   const [password, setPassword] = useState("");
+  const [safariBiometricsAvailable, setSafariBiometricsAvailable] =
+    useState(false);
+
+  useEffect(() => {
+    if (stateName !== "locked" || !isSafariExtensionRuntime()) {
+      setSafariBiometricsAvailable(false);
+      return;
+    }
+    let active = true;
+    void safariGetHostSyncState().then((host) => {
+      if (active) setSafariBiometricsAvailable(host.biometricsAvailable);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stateName]);
+
+  async function handleBiometricUnlock() {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await requestVault({ action: "unlock-biometric" });
+      if ("error" in response) {
+        setError(response.error);
+      } else if ("state" in response && response.state === "unlocked") {
+        onUnlockSuccess(response);
+      } else if ("state" in response) {
+        onStateChange(response);
+      }
+    } catch {
+      setError("Couldn’t reach the vault. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [confirmation, setConfirmation] = useState("");
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [recoveryUnlockKey, setRecoveryUnlockKey] = useState("");
@@ -302,15 +344,46 @@ export function VaultAuthShell({
   const showAuthError = useActionToast("error");
   const showAuthNotice = useActionToast();
 
-  const [emailEntry, setEmailEntry] = useState<"switch" | "verify" | null>(
-    null,
-  );
+  const rememberedEmails =
+    trustedBrowserEmails && trustedBrowserEmails.length > 0
+      ? trustedBrowserEmails
+      : trustedBrowserEmail
+        ? [trustedBrowserEmail]
+        : [];
+
+  const [selectedTrustedEmail, setSelectedTrustedEmail] = useState<
+    string | undefined
+  >(() => {
+    const requested = new URLSearchParams(window.location.search)
+      .get("account")
+      ?.trim();
+    if (requested) {
+      window.history.replaceState(null, "", "vault.html" + window.location.hash);
+      return requested;
+    }
+    return undefined;
+  });
+
+  const activeTrustedEmail = (() => {
+    if (rememberedEmails.length === 0) return undefined;
+    if (selectedTrustedEmail) {
+      const matched = rememberedEmails.find(
+        (email) => email.toLowerCase() === selectedTrustedEmail.toLowerCase(),
+      );
+      if (matched) return matched;
+    }
+    return rememberedEmails[0];
+  })();
+
+  const [emailEntry, setEmailEntry] = useState<
+    "select" | "switch" | "verify" | null
+  >(null);
   const trustedSignIn =
     stateName === "empty" &&
     !sessionId &&
     !emailEntry &&
     window.location.hash !== "#recover"
-      ? trustedBrowserEmail
+      ? activeTrustedEmail
       : undefined;
 
   useEffect(() => {
@@ -363,13 +436,16 @@ export function VaultAuthShell({
     if (!onStartEmailSignIn) return;
     const normalized = emailInput.trim();
     if (!normalized) return;
-    if (
-      emailEntry !== "verify" &&
-      normalized.toLowerCase() === trustedBrowserEmail?.toLowerCase()
-    ) {
-      setEmailEntry(null);
-
-      return;
+    if (emailEntry !== "verify") {
+      const rememberedMatch = rememberedEmails.find(
+        (email) => email.toLowerCase() === normalized.toLowerCase(),
+      );
+      if (rememberedMatch) {
+        setSelectedTrustedEmail(rememberedMatch);
+        setEmailEntry(null);
+        setError("");
+        return;
+      }
     }
     await requestEmailCode(normalized);
   }
@@ -757,12 +833,23 @@ export function VaultAuthShell({
                 Verify your email
               </h1>
               <p className="text-sm text-muted m-0">
-                Enter the code sent to{" "}
-                <span className="text-fg [overflow-wrap:anywhere]">
-                  {pendingEmail}
-                </span>
-                .
+                Enter the verification code sent to your email. If you don’t see
+                it, check your spam folder.
               </p>
+            </div>
+            <div className="pl-auth-account">
+              <p className="text-fg [overflow-wrap:anywhere]">{pendingEmail}</p>
+              <button
+                type="button"
+                disabled={busy || authBusy}
+                onClick={() => {
+                  void handleChangeEmail();
+                  if (rememberedEmails.length > 0) setEmailEntry("select");
+                }}
+                className="pl-auth-link"
+              >
+                Log in with a different account
+              </button>
             </div>
             <form
               key="email-code"
@@ -792,26 +879,15 @@ export function VaultAuthShell({
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-1">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || authBusy}
-                    onClick={() => void handleChangeEmail()}
-                  >
-                    ← Back
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || authBusy}
-                    onClick={() => void handleResendEmailCode()}
-                  >
-                    Resend code
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy || authBusy}
+                  onClick={() => void handleResendEmailCode()}
+                >
+                  Resend code
+                </Button>
                 <Button
                   type="submit"
                   variant="primary"
@@ -821,6 +897,28 @@ export function VaultAuthShell({
                 </Button>
               </div>
             </form>
+          </div>
+        ) : emailEntry === "select" && rememberedEmails.length > 0 ? (
+          <div className="space-y-5">
+            <h1 className="text-2xl font-medium tracking-tight text-heading m-0">
+              Sign in to PassLuma
+            </h1>
+            <AccountSelector
+              accounts={rememberedEmails}
+              selectedEmail={activeTrustedEmail ?? rememberedEmails[0]!}
+              disabled={busy || authBusy}
+              onSelectAccount={(email) => {
+                setSelectedTrustedEmail(email);
+                setEmailEntry(null);
+                setError("");
+                setPassword("");
+              }}
+              onUseOtherAccount={() => {
+                setEmailInput("");
+                setEmailEntry("switch");
+                setError("");
+              }}
+            />
           </div>
         ) : (
           <div className="space-y-5">
@@ -857,7 +955,22 @@ export function VaultAuthShell({
                   className="h-11"
                 />
               </div>
-              <div className="pl-auth-submit">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {rememberedEmails.length > 0 ? (
+                  <button
+                    type="button"
+                    disabled={busy || authBusy}
+                    onClick={() => {
+                      setEmailEntry("select");
+                      setError("");
+                    }}
+                    className="pl-auth-link"
+                  >
+                    Select a saved account
+                  </button>
+                ) : (
+                  <span />
+                )}
                 <Button
                   type="submit"
                   variant="primary"
@@ -980,9 +1093,11 @@ export function VaultAuthShell({
                       href={
                         needsBrowserApproval
                           ? "account.html#pair-browser"
-                          : freshSignInNeeded || !sessionId
-                            ? "account.html#sign-in"
-                            : "account.html"
+                          : freshSignInNeeded
+                            ? "account.html?reverify=1#sign-in"
+                            : !sessionId
+                              ? "account.html#sign-in"
+                              : "account.html"
                       }
                       className={buttonVariants({
                         variant: "primary",
@@ -1025,7 +1140,9 @@ export function VaultAuthShell({
                     onClick={() => {
                       if (trustedSignIn) {
                         setEmailInput("");
-                        setEmailEntry("switch");
+                        setEmailEntry(
+                          rememberedEmails.length > 0 ? "select" : "switch",
+                        );
                         setError("");
                         setPassword("");
                       } else {
@@ -1034,7 +1151,7 @@ export function VaultAuthShell({
                     }}
                     className="pl-auth-link"
                   >
-                    Use a different account
+                    Log in with a different account
                   </button>
                 )}
               </div>
@@ -1179,7 +1296,7 @@ export function VaultAuthShell({
                   Only use this on a private browser you control.
                 </FieldHint>
               )}
-            <div className="pl-auth-submit">
+            <div className="pl-auth-submit flex flex-col gap-2.5">
               <Button type="submit" variant="primary" disabled={busy}>
                 {trustedSignIn
                   ? busy
@@ -1193,6 +1310,20 @@ export function VaultAuthShell({
                       ? "Set up vault"
                       : "Unlock vault"}
               </Button>
+              {safariBiometricsAvailable &&
+                stateName === "locked" &&
+                !setup &&
+                !browserPasswordSignIn &&
+                !effectiveRecoveryUnlock && (
+                  <Button
+                    type="button"
+                    variant="neutral"
+                    disabled={busy}
+                    onClick={() => void handleBiometricUnlock()}
+                  >
+                    Unlock with Touch ID
+                  </Button>
+                )}
             </div>
           </form>
         </div>

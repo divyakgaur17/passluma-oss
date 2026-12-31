@@ -35,6 +35,7 @@ import {
   type WebAuthnUnlockForGetReply,
 } from "../passkey-protocol";
 import { readPreferences } from "../preferences";
+import { safariShouldDeferPasskeysToNative } from "../safari-native-bridge";
 import { assertNonceBudget, encryptRecord, type VaultOwner } from "../vault-crypto";
 import type { VaultResult, VaultUnlockedStatus } from "../vault-messages";
 import {
@@ -47,6 +48,7 @@ import {
 } from "../vault-store";
 import {
   inlineContentSender,
+  isActiveDocumentLifecycle,
   PENDING_WEBAUTHN_SESSION_KEY,
   type AccountSessionClient,
   type BackgroundSender,
@@ -233,7 +235,7 @@ export function createWebAuthnDomain(deps: WebAuthnDomainDeps) {
       !sender.url ||
       frameId === undefined ||
       frameId === 0 ||
-      sender.documentLifecycle !== "active" ||
+      !isActiveDocumentLifecycle(sender) ||
       tabId === undefined
     ) {
       return null;
@@ -246,10 +248,13 @@ export function createWebAuthnDomain(deps: WebAuthnDomainDeps) {
       try {
         const parsed = new URL(urlWithoutHash);
         const expectedPath = new URL(deps.passkeyPromptPage).pathname;
-        // Support Chrome MV3 `use_dynamic_url: true` dynamic extension origins
-        // (sender.id === browser.runtime.id is enforced by Chrome above).
+        // Support Chrome MV3 `use_dynamic_url: true` dynamic extension origins,
+        // Firefox `moz-extension:` origins, and Safari `safari-web-extension:`
+        // origins (sender.id === browser.runtime.id is enforced above).
         validExtensionSubframe =
-          parsed.protocol === "chrome-extension:" &&
+          (parsed.protocol === "chrome-extension:" ||
+            parsed.protocol === "moz-extension:" ||
+            parsed.protocol === "safari-web-extension:") &&
           parsed.pathname === expectedPath &&
           sender.origin === parsed.origin;
       } catch {
@@ -287,7 +292,10 @@ export function createWebAuthnDomain(deps: WebAuthnDomainDeps) {
       void deps.getReady()
         .then(async () => {
           const prefs = await readPreferences();
-          if (!prefs.passkeysEnabled) {
+          if (
+            !prefs.passkeysEnabled ||
+            (await safariShouldDeferPasskeysToNative())
+          ) {
             respond({ enabled: false });
             return;
           }
@@ -411,7 +419,10 @@ export function createWebAuthnDomain(deps: WebAuthnDomainDeps) {
         .then(async () => {
           pruneExpiredWebAuthnRequests();
           const prefs = await readPreferences();
-          if (!prefs.passkeysEnabled) {
+          if (
+            !prefs.passkeysEnabled ||
+            (await safariShouldDeferPasskeysToNative())
+          ) {
             respond({ action: "fallback" } satisfies WebAuthnBeginCreateReply);
             return;
           }
@@ -821,7 +832,10 @@ export function createWebAuthnDomain(deps: WebAuthnDomainDeps) {
         .then(async () => {
           pruneExpiredWebAuthnRequests();
           const prefs = await readPreferences();
-          if (!prefs.passkeysEnabled) {
+          if (
+            !prefs.passkeysEnabled ||
+            (await safariShouldDeferPasskeysToNative())
+          ) {
             respond({ action: "fallback" } satisfies WebAuthnBeginGetReply);
             return;
           }

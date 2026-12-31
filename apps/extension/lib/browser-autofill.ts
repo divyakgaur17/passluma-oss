@@ -5,7 +5,7 @@ export const loginTargetSchema = z.object({
   tabId: z.number().int().nonnegative(),
   frameId: z.number().int().nonnegative().optional(),
   topOrigin: z.url().max(2048).optional(),
-  documentId: z.string().min(1).max(128),
+  documentId: z.string().min(1).max(128).optional(),
   origin: z.url().max(2048),
   token: z.uuid(),
 });
@@ -74,8 +74,7 @@ export async function probeLogin(
     world: "ISOLATED",
   });
   const embedded = injections.filter(
-    ({ frameId, documentId, result }) =>
-      frameId > 0 && documentId && typeof result === "string",
+    ({ frameId, result }) => frameId > 0 && typeof result === "string",
   );
   if (embedded.length !== 1) return null;
   const frame = embedded[0]!;
@@ -84,7 +83,7 @@ export async function probeLogin(
     topOrigin: tab.origin,
     origin: tab.origin,
     frameId: frame.frameId,
-    documentId: frame.documentId!,
+    ...(frame.documentId ? { documentId: frame.documentId } : {}),
     token: frame.result as string,
   };
 }
@@ -105,9 +104,12 @@ export async function probeLoginFrame(
     world: "ISOLATED",
   });
   return injection?.frameId === frame.frameId &&
-    injection.documentId &&
     typeof injection.result === "string"
-    ? { ...frame, documentId: injection.documentId, token: injection.result }
+    ? {
+        ...frame,
+        ...(injection.documentId ? { documentId: injection.documentId } : {}),
+        token: injection.result,
+      }
     : null;
 }
 
@@ -126,8 +128,11 @@ export async function fillLogin(
   const safeCustom = extra?.custom
     ?.filter((field) => !field.hidden && !field.label.startsWith("_") && field.value.trim())
     .map((field) => ({ label: field.label, value: field.value.trim() }));
+  const scriptTarget = target.documentId
+    ? { tabId: target.tabId, documentIds: [target.documentId] }
+    : { tabId: target.tabId, frameIds: [target.frameId ?? 0] };
   const [injection] = await browser.scripting.executeScript({
-    target: { tabId: target.tabId, documentIds: [target.documentId] },
+    target: scriptTarget,
     func: inspectLogin,
     args: [
       target.origin,
@@ -148,7 +153,7 @@ export async function fillLogin(
   });
   return (
     injection?.frameId === (target.frameId ?? 0) &&
-    injection.documentId === target.documentId &&
+    (!target.documentId || injection.documentId === target.documentId) &&
     injection.result === true
   );
 }

@@ -1,7 +1,7 @@
 import { useActionToast } from "../../components/action-toast";
 import { useEffect, useState, type FormEvent } from "react";
 import { browser } from "wxt/browser";
-import { ChevronDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import {
   Button,
   Checkbox,
@@ -20,12 +20,17 @@ import {
   type PopupEmailStartResult,
 } from "../../lib/popup-challenge";
 import { registrationError } from "../../lib/registration";
+import {
+  isSafariExtensionRuntime,
+  safariGetHostSyncState,
+} from "../../lib/safari-native-bridge";
 
 export function PopupAuthGate({
   theme,
   stateName,
   accountEmail,
   trustedBrowserEmail,
+  trustedBrowserEmails = [],
   onUseEmailVerification,
   onSelectRememberedAccount,
   inlineSignIn,
@@ -38,6 +43,7 @@ export function PopupAuthGate({
   busy,
   error,
   onUnlock,
+  onBiometricUnlock,
   onStartEmailSignIn,
   onVerifyEmailCode,
   onSignOut,
@@ -47,6 +53,7 @@ export function PopupAuthGate({
   stateName: "empty" | "locked" | undefined;
   accountEmail: string | null;
   trustedBrowserEmail: string | undefined;
+  trustedBrowserEmails?: string[];
   onUseEmailVerification: () => void;
   onSelectRememberedAccount?: (email: string) => boolean;
   inlineSignIn: boolean;
@@ -59,7 +66,8 @@ export function PopupAuthGate({
   busy: boolean;
   error: string;
   onUnlock: (event: FormEvent) => Promise<string | void>;
-  onStartEmailSignIn?: (email: string) => Promise<PopupEmailStartResult>;
+  onBiometricUnlock?: () => Promise<void>;
+  onStartEmailSignIn?: (email: string) => Promise<PopupEmailStartResult | void>;
   onVerifyEmailCode?: (
     challenge: EmailChallenge,
     code: string,
@@ -69,17 +77,40 @@ export function PopupAuthGate({
 }) {
   const [forceEmailVerification, setForceEmailVerification] = useState(false);
   const [emailInput, setEmailInput] = useState("");
+  const [emailError, setEmailError] = useState<string>();
   const [otpInput, setOtpInput] = useState("");
   const [pendingChallenge, setPendingChallenge] =
     useState<EmailChallenge | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [safariBiometricsAvailable, setSafariBiometricsAvailable] =
+    useState(false);
   const showAuthError = useActionToast("error");
   const showAuthNotice = useActionToast();
 
   useEffect(() => {
+    if (
+      stateName !== "locked" ||
+      !onBiometricUnlock ||
+      !isSafariExtensionRuntime()
+    ) {
+      setSafariBiometricsAvailable(false);
+      return;
+    }
+    let active = true;
+    void safariGetHostSyncState().then((host) => {
+      if (active) setSafariBiometricsAvailable(host.biometricsAvailable);
+    });
+    return () => {
+      active = false;
+    };
+  }, [stateName, onBiometricUnlock]);
+
+  useEffect(() => {
     if (stateName !== "empty" || accountEmail || !inlineSignIn) return;
     void consumePendingAuthError().then((pendingError) => {
-      if (pendingError) showAuthError(pendingError);
+      if (!pendingError) return;
+      if (trustedBrowserEmail) showAuthError(pendingError);
+      else setEmailError(pendingError);
     });
     if (trustedBrowserEmail) return;
     void readPendingChallenge().then((loaded) => {
@@ -130,10 +161,12 @@ export function PopupAuthGate({
   async function requestEmailCode(normalized: string) {
     if (!onStartEmailSignIn) return;
     setEmailInput(normalized);
+    setEmailError(undefined);
     setAuthBusy(true);
 
     try {
       const started = await onStartEmailSignIn(normalized);
+      if (!started) return;
       if (started.mode === "register") {
         await openRegistrationTab(started.email, started.tabOpened);
         return;
@@ -144,7 +177,7 @@ export function PopupAuthGate({
       setOtpInput("");
       showAuthNotice("Verification code sent. Check your email.");
     } catch (cause) {
-      showAuthError(registrationError(cause));
+      setEmailError(registrationError(cause));
     } finally {
       setAuthBusy(false);
     }
@@ -173,6 +206,7 @@ export function PopupAuthGate({
 
     try {
       const next = await onStartEmailSignIn(pendingChallenge.email);
+      if (!next) return;
       if (next.mode === "register") {
         await openRegistrationTab(next.email, next.tabOpened);
         return;
@@ -271,14 +305,43 @@ export function PopupAuthGate({
                 popover="auto"
                 className="popup-auth-account-options"
               >
-                {displayEmail && (
-                  <p
-                    className="m-0 truncate px-3 py-2 text-sm"
-                    title={displayEmail}
-                  >
-                    {displayEmail}
-                  </p>
-                )}
+                {trustedBrowserEmails.length > 0 && !accountEmail
+                  ? trustedBrowserEmails.map((email) => {
+                      const active =
+                        email.toLowerCase() === displayEmail?.toLowerCase();
+                      return (
+                        <button
+                          key={email}
+                          type="button"
+                          className="popup-copy-item flex items-center justify-between gap-2"
+                          disabled={busy || authBusy}
+                          onClick={(event) => {
+                            event.currentTarget
+                              .closest<HTMLElement>("[popover]")
+                              ?.hidePopover();
+                            onSelectRememberedAccount?.(email);
+                          }}
+                        >
+                          <span className="truncate" title={email}>
+                            {email}
+                          </span>
+                          {active && (
+                            <Check
+                              className="h-3.5 w-3.5 shrink-0 text-accent-text"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      );
+                    })
+                  : displayEmail && (
+                      <p
+                        className="m-0 truncate px-3 py-2 text-sm"
+                        title={displayEmail}
+                      >
+                        {displayEmail}
+                      </p>
+                    )}
                 {(trustedBrowserEmail || (accountEmail && onSignOut)) && (
                   <button
                     type="button"
@@ -360,6 +423,17 @@ export function PopupAuthGate({
                   >
                     {busy ? "Logging in…" : "Log in"}
                   </Button>
+                  {safariBiometricsAvailable && onBiometricUnlock && (
+                    <Button
+                      type="button"
+                      variant="neutral"
+                      className="w-full min-h-10"
+                      disabled={busy || authBusy}
+                      onClick={() => void onBiometricUnlock()}
+                    >
+                      Unlock with Touch ID
+                    </Button>
+                  )}
                   {hasVaultApi ? (
                     <a
                       href="vault.html#recover"
@@ -440,23 +514,6 @@ export function PopupAuthGate({
             <div className="popup-auth-flow space-y-5">
               {pendingChallenge ? (
                 <>
-                  <div className="flex justify-center">
-                    <button
-                      type="button"
-                      disabled={authBusy}
-                      onClick={() => void handleChangeEmail()}
-                      className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface px-3 py-1 text-xs font-medium text-muted hover:bg-hover hover:text-fg cursor-pointer"
-                    >
-                      <span className="truncate max-w-[210px]">
-                        {pendingChallenge.email}
-                      </span>
-                      <ChevronDown
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-
                   <div className="space-y-1 text-center">
                     <h1 className="m-0 text-xl font-medium text-heading">
                       Enter your verification code
@@ -464,6 +521,17 @@ export function PopupAuthGate({
                     <p className="m-0 text-xs text-muted">
                       Check your inbox (expires after 15 minutes).
                     </p>
+                    <p className="m-0 pt-1 text-xs text-fg truncate">
+                      {pendingChallenge.email}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={authBusy}
+                      onClick={() => void handleChangeEmail()}
+                      className="pl-auth-link text-xs"
+                    >
+                      Log in with a different account
+                    </button>
                   </div>
 
                   <form
@@ -546,7 +614,11 @@ export function PopupAuthGate({
                       spellCheck={false}
                       placeholder="Enter your email address"
                       value={emailInput}
-                      onChange={(event) => setEmailInput(event.target.value)}
+                      error={emailError}
+                      onChange={(event) => {
+                        setEmailInput(event.target.value);
+                        setEmailError(undefined);
+                      }}
                       disabled={authBusy}
                       className="h-11"
                     />
@@ -559,8 +631,25 @@ export function PopupAuthGate({
                         className="w-full min-h-10"
                         disabled={authBusy}
                       >
-                        {authBusy ? "Sending code…" : "Continue with email"}
+                        {import.meta.env.BROWSER === "safari"
+                          ? authBusy ? "Opening sign-in…" : "Continue in Safari"
+                          : authBusy ? "Sending code…" : "Continue with email"}
                       </Button>
+                      {trustedBrowserEmails.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={authBusy}
+                          onClick={() => {
+                            setForceEmailVerification(false);
+                            onSelectRememberedAccount?.(
+                              trustedBrowserEmails[0]!,
+                            );
+                          }}
+                          className="pl-auth-link block w-full text-center text-xs pt-1"
+                        >
+                          Select a saved account
+                        </button>
+                      )}
                       <div className="flex items-center justify-center gap-2 pt-1 text-sm text-muted">
                         <span>New to PassLuma?</span>
                         <a

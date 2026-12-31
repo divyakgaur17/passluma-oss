@@ -5,6 +5,42 @@ const sessionStore = new Map<string, unknown>();
 const storageListeners = new Set<
   (changes: Record<string, unknown>, area: string) => void
 >();
+const {
+  runtimeMessageListeners,
+  tabUpdatedListeners,
+  tabRemovedListeners,
+  mockTabsCreate,
+  mockTabsQuery,
+  mockTabsRemove,
+  mockTabsUpdate,
+  mockBrowserIdentity,
+} = vi.hoisted(() => ({
+  runtimeMessageListeners: new Set<
+    (
+      message: unknown,
+      sender: { tab?: { id?: number }; url?: string },
+    ) => unknown
+  >(),
+  tabUpdatedListeners: new Set<
+    (
+      tabId: number,
+      changeInfo: { url?: string },
+      tab?: { url?: string },
+    ) => void
+  >(),
+  tabRemovedListeners: new Set<(tabId: number) => void>(),
+  mockTabsCreate: vi.fn(),
+  mockTabsQuery: vi.fn(),
+  mockTabsRemove: vi.fn(),
+  mockTabsUpdate: vi.fn(),
+  mockBrowserIdentity: {
+    getRedirectURL: ((path: string) =>
+      `https://example.invalid/${path}`) as
+      | ((path: string) => string)
+      | undefined,
+    launchWebAuthFlow: vi.fn() as ReturnType<typeof vi.fn> | undefined,
+  },
+}));
 const mockInlineStart = vi.fn();
 const mockInlineComplete = vi.fn();
 const mockInlineContinueSignup = vi.fn();
@@ -14,7 +50,7 @@ let persistedOfflineHint: Record<string, unknown> | undefined;
 const deviceKeys = new Map<string, CryptoKeyPair>();
 const browserHints = new Map<
   string,
-  { owner: { issuer: string; subject: string }; email: string }
+  Array<{ owner: { issuer: string; subject: string }; email: string }>
 >();
 const ownerKey = (owner: { issuer: string; subject: string }) =>
   `${owner.issuer}\n${owner.subject}`;
@@ -22,16 +58,34 @@ const ownerKey = (owner: { issuer: string; subject: string }) =>
 vi.mock("./device-key", () => ({
   findDeviceKey: async (owner: { issuer: string; subject: string }) =>
     deviceKeys.get(ownerKey(owner)),
+  listBrowserAccounts: async (issuer: string) =>
+    (browserHints.get(issuer) ?? []).filter((hint) =>
+      deviceKeys.has(ownerKey(hint.owner)),
+    ),
+  findBrowserAccountByEmail: async (issuer: string, email: string) =>
+    (browserHints.get(issuer) ?? []).find(
+      (hint) =>
+        hint.email.toLowerCase() === email.trim().toLowerCase() &&
+        deviceKeys.has(ownerKey(hint.owner)),
+    ),
   readBrowserAccount: async (issuer: string) => {
-    const hint = browserHints.get(issuer);
-    return hint && deviceKeys.has(ownerKey(hint.owner)) ? hint : undefined;
+    const hints = (browserHints.get(issuer) ?? []).filter((hint) =>
+      deviceKeys.has(ownerKey(hint.owner)),
+    );
+    return hints[0];
   },
   rememberBrowserAccount: async (
     owner: { issuer: string; subject: string },
     email: string,
   ) => {
     if (deviceKeys.has(ownerKey(owner))) {
-      browserHints.set(owner.issuer, { owner, email });
+      const prev = browserHints.get(owner.issuer) ?? [];
+      const filtered = prev.filter(
+        (item) =>
+          item.owner.subject !== owner.subject &&
+          item.email.toLowerCase() !== email.toLowerCase(),
+      );
+      browserHints.set(owner.issuer, [{ owner, email }, ...filtered]);
     }
   },
 }));
@@ -105,9 +159,51 @@ vi.mock("wxt/browser", () => ({
         ) => storageListeners.delete(fn),
       },
     },
-    identity: {
-      getRedirectURL: (path: string) => `https://example.invalid/${path}`,
-      launchWebAuthFlow: vi.fn(),
+    identity: mockBrowserIdentity,
+    runtime: {
+      getURL: vi.fn(),
+      onMessage: {
+        addListener: (
+          fn: (
+            message: unknown,
+            sender: { tab?: { id?: number }; url?: string },
+          ) => unknown,
+        ) => runtimeMessageListeners.add(fn),
+        removeListener: (
+          fn: (
+            message: unknown,
+            sender: { tab?: { id?: number }; url?: string },
+          ) => unknown,
+        ) => runtimeMessageListeners.delete(fn),
+      },
+    },
+    tabs: {
+      create: mockTabsCreate,
+      query: mockTabsQuery,
+      remove: mockTabsRemove,
+      update: mockTabsUpdate,
+      onUpdated: {
+        addListener: (
+          fn: (
+            tabId: number,
+            changeInfo: { url?: string },
+            tab?: { url?: string },
+          ) => void,
+        ) => tabUpdatedListeners.add(fn),
+        removeListener: (
+          fn: (
+            tabId: number,
+            changeInfo: { url?: string },
+            tab?: { url?: string },
+          ) => void,
+        ) => tabUpdatedListeners.delete(fn),
+      },
+      onRemoved: {
+        addListener: (fn: (tabId: number) => void) =>
+          tabRemovedListeners.add(fn),
+        removeListener: (fn: (tabId: number) => void) =>
+          tabRemovedListeners.delete(fn),
+      },
     },
   },
 }));
@@ -398,4 +494,205 @@ test("persists trusted-browser email hint on device enrollment and session verif
   await manager.checkDevice("sess-check");
   sessionStore.clear();
   expect(await manager.trustedBrowserEmail()).toBe("alice2@example.test");
+});
+
+test.each([false, true])("Safari uses tab verification with identity methods exposed: %s", async (hasIdentity) => {
+  const { browser } = await import("wxt/browser");
+  vi.mocked(browser.runtime.getURL).mockReturnValue("safari-web-extension://test/");
+  const savedGetRedirect = mockBrowserIdentity.getRedirectURL;
+  const savedLaunch = mockBrowserIdentity.launchWebAuthFlow;
+  if (!hasIdentity) {
+    mockBrowserIdentity.getRedirectURL = undefined;
+    mockBrowserIdentity.launchWebAuthFlow = undefined;
+  }
+  runtimeMessageListeners.clear();
+  tabUpdatedListeners.clear();
+  tabRemovedListeners.clear();
+  mockTabsCreate.mockReset();
+  mockTabsQuery.mockReset();
+  mockTabsRemove.mockReset();
+  mockTabsUpdate.mockReset();
+  mockTabsQuery.mockResolvedValue([{ id: 7 }]);
+  mockTabsRemove.mockResolvedValue(undefined);
+  mockTabsUpdate.mockResolvedValue(undefined);
+
+  try {
+    const safariConfig = {
+      ...inlineConfig,
+      turnstileVerifyUrl: "https://passluma.com/verify-browser.html",
+    };
+    const manager = accountSession(safariConfig);
+
+    // 1. Delivers token via content-script runtime message and ignores mismatched state.
+    let openedUrl = "";
+    mockTabsCreate.mockImplementationOnce(async ({ url }: { url: string }) => {
+      openedUrl = url;
+      return { id: 42 };
+    });
+    mockInlineStart.mockResolvedValueOnce({
+      mode: "signin" as const,
+      challenge: { email: "safari@example.test", session: "chal-safari-1" },
+    });
+
+    const pendingMsg = manager.startInlineSignIn("safari@example.test");
+    await vi.waitFor(() => expect(mockTabsCreate).toHaveBeenCalledTimes(1));
+    const parsed = new URL(openedUrl);
+    expect(parsed.origin + parsed.pathname).toBe(
+      "https://passluma.com/verify-browser.html",
+    );
+    expect(parsed.searchParams.get("mode")).toBe("safari-ext");
+    const state = parsed.searchParams.get("state");
+    expect(state).toMatch(/^[A-Za-z0-9_-]{16,64}$/);
+
+    for (const listener of runtimeMessageListeners) {
+      listener(
+        {
+          passLumaTurnstileResult: {
+            state: "wrong-state-ignored",
+            token: "bad-token",
+          },
+        },
+        {
+          tab: { id: 42 },
+          url: "https://passluma.com/verify-browser.html?mode=safari-ext",
+        },
+      );
+      listener(
+        {
+          passLumaTurnstileResult: {
+            state,
+            token: "cf-turnstile-token-1",
+          },
+        },
+        {
+          tab: { id: 42 },
+          url: openedUrl,
+        },
+      );
+    }
+
+    const res1 = await pendingMsg;
+    expect(res1.mode).toBe("signin");
+    expect(mockInlineStart).toHaveBeenLastCalledWith(
+      "safari@example.test",
+      "cf-turnstile-token-1",
+    );
+    expect(mockTabsRemove).toHaveBeenCalledWith(42);
+    expect(mockTabsUpdate).toHaveBeenCalledWith(7, { active: true });
+    expect(runtimeMessageListeners.size).toBe(0);
+    expect(tabUpdatedListeners.size).toBe(0);
+    expect(tabRemovedListeners.size).toBe(0);
+
+    // 2. Delivers token via tabs.onUpdated hash fallback.
+    let openedUrl2 = "";
+    mockTabsCreate.mockImplementationOnce(async ({ url }: { url: string }) => {
+      openedUrl2 = url;
+      return { id: 43 };
+    });
+    mockInlineStart.mockResolvedValueOnce({
+      mode: "signin" as const,
+      challenge: { email: "safari@example.test", session: "chal-safari-2" },
+    });
+    const pendingTab = manager.startInlineSignIn("safari@example.test");
+    await vi.waitFor(() => expect(mockTabsCreate).toHaveBeenCalledTimes(2));
+    const state2 = new URL(openedUrl2).searchParams.get("state");
+    for (const listener of tabUpdatedListeners) {
+      listener(43, {
+        url: `https://passluma.com/verify-browser.html#turnstileToken=cf-turnstile-token-2&state=${encodeURIComponent(state2!)}`,
+      });
+    }
+    await pendingTab;
+    expect(mockInlineStart).toHaveBeenLastCalledWith(
+      "safari@example.test",
+      "cf-turnstile-token-2",
+    );
+    expect(mockTabsRemove).toHaveBeenCalledWith(43);
+
+    // 3. Rejects cleanly with HumanVerificationRequiredException when tab is closed.
+    mockTabsCreate.mockResolvedValueOnce({ id: 44 });
+    const pendingCancel = manager.startInlineSignIn("safari@example.test");
+    await vi.waitFor(() => expect(mockTabsCreate).toHaveBeenCalledTimes(3));
+    for (const listener of tabRemovedListeners) {
+      listener(44);
+    }
+    await expect(pendingCancel).rejects.toMatchObject({
+      name: "HumanVerificationRequiredException",
+    });
+    expect(runtimeMessageListeners.size).toBe(0);
+  } finally {
+    vi.mocked(browser.runtime.getURL).mockReset();
+    mockBrowserIdentity.getRedirectURL = savedGetRedirect;
+    mockBrowserIdentity.launchWebAuthFlow = savedLaunch;
+  }
+});
+
+test("Safari stops before consuming the code when signing key access is unavailable", async () => {
+  const { browser } = await import("wxt/browser");
+  vi.mocked(browser.runtime.getURL).mockReturnValue("safari-web-extension://test/");
+  try {
+    await expect(
+      accountSession(inlineConfig).completeInlineSignIn(
+        { email: "safari@example.test", verify: true },
+        "12345678",
+      ),
+    ).rejects.toMatchObject({ name: "SafariIdentityAccessRequiredException" });
+    expect(mockInlineComplete).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(browser.runtime.getURL).mockReset();
+  }
+});
+
+test("remembers multiple trusted browser accounts on the same browser without overwriting prior accounts", async () => {
+  const trustedConfig = {
+    ...inlineConfig,
+    deviceEnrollment: true,
+    deviceSessions: true,
+    trustedBrowserClientId: "trustedsynthetic",
+  };
+  const manager = accountSession(trustedConfig);
+  const now = Date.now();
+  const issuer = `https://cognito-idp.${trustedConfig.region}.amazonaws.com/${trustedConfig.poolId}`;
+
+  browserHints.clear();
+  deviceKeys.set(ownerKey({ issuer, subject: "sub-multi-1" }), {} as CryptoKeyPair);
+  deviceKeys.set(ownerKey({ issuer, subject: "sub-multi-2" }), {} as CryptoKeyPair);
+
+  mockInlineComplete.mockResolvedValueOnce({
+    inline: true as const,
+    sessionId: "sess-multi-1",
+    subject: "sub-multi-1",
+    email: "first@example.test",
+    accessToken: "a1",
+    idToken: "i1",
+    refreshToken: "r1",
+    expiresAt: now + 60_000,
+    deadline: now + 3_600_000,
+  });
+  await manager.completeInlineSignIn(
+    { email: "first@example.test", session: "chal-1" },
+    "111111",
+  );
+
+  mockInlineComplete.mockResolvedValueOnce({
+    inline: true as const,
+    sessionId: "sess-multi-2",
+    subject: "sub-multi-2",
+    email: "second@example.test",
+    accessToken: "a2",
+    idToken: "i2",
+    refreshToken: "r2",
+    expiresAt: now + 60_000,
+    deadline: now + 3_600_000,
+  });
+  await manager.completeInlineSignIn(
+    { email: "second@example.test", session: "chal-2" },
+    "222222",
+  );
+
+  sessionStore.clear();
+  expect(await manager.trustedBrowserEmails()).toEqual([
+    "second@example.test",
+    "first@example.test",
+  ]);
+  expect(await manager.trustedBrowserEmail()).toBe("second@example.test");
 });

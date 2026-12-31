@@ -13,6 +13,8 @@ export default tseslint.config(
       "**/.wrangler/**",
       "apps/mobile/android/**",
       "apps/mobile/ios/**",
+      "apps/desktop/src-tauri/**",
+      "apps/desktop/apple-extensions/**",
 
       "**/dist/**",
       "**/.terraform/**",
@@ -36,6 +38,10 @@ export default tseslint.config(
   },
   {
     files: ["apps/mobile/**/*.{js,ts,tsx}"],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  {
+    files: ["apps/desktop/**/*.{js,ts,tsx}"],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
 );

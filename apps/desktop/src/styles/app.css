@@ -1,0 +1,570 @@
+@layer reset, theme, base, components, utilities;
+
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "tailwindcss";
+@source "../../../../packages/ui/src";
+@source "../";
+@import "@passluma/ui/styles";
+
+/*
+ * macOS + PassLuma Mobile adaptive palette override for @passluma/desktop.
+ * Matches apps/mobile/src/theme/tokens.ts (slate-dark + signature teal) with a
+ * crisp light-mode counterpart and native macOS control styles.
+ */
+:root {
+  /* Dark palette — macOS / PassLuma Mobile */
+  --background-dark: #13171b;
+  --sidebar-background-dark: #1b2025;
+  --drawer-background-dark: #181c20;
+  --surface-dark: #1d2227;
+  --surface-hover-dark: #252b31;
+  --surface-active-dark: #2a3138;
+  --surface-elevated-dark: #23282e;
+
+  --border-dark: #2c3136;
+  --border-subtle-dark: #252a2f;
+  --border-interactive-dark: #3d454d;
+  --field-focus-border-dark: #1c7c8d;
+  --field-focus-label-dark: #3cc8dc;
+
+  --text-primary-dark: #f0f2f3;
+  --text-heading-dark: #ffffff;
+  --text-secondary-dark: #91a1ac;
+  --text-muted-dark: #7d8d99;
+  --text-button-dark: #f0f2f3;
+
+  --primary-dark: #0e6b7b;
+  --primary-hover-dark: #117d90;
+  --primary-active-dark: #0b5866;
+  --primary-ink-dark: #ffffff;
+  --nav-active-bg-dark: #009ba4;
+
+  --secondary-bg-dark: #282e34;
+  --secondary-hover-dark: #323940;
+
+  --accent-dark: #00a8b3;
+  --accent-hover-dark: #22bfd0;
+  --accent-ink-dark: #ffffff;
+  --accent-surface-dark: #143840;
+  --accent-text-dark: #36c2d4;
+
+  --icon-primary-dark: #f0f2f3;
+  --icon-secondary-dark: #91a1ac;
+  --icon-background-dark: #2a3136;
+
+  --item-icon-outer-dark: rgb(138 153 166 / 20%);
+  --item-icon-inner-dark: #78848e;
+  --item-icon-fg-dark: #ffffff;
+  --item-icon-border-dark: rgb(255 255 255 / 10%);
+
+  --success-dark: #2bb673;
+  --danger-dark: #f06a6a;
+  --warning-dark: #e8a252;
+
+  /* Light palette — PassLuma Mobile Light */
+  --background-light: #f7f8fa;
+  --sidebar-background-light: #edf1f4;
+  --drawer-background-light: #f7f8fa;
+  --surface-light: #ffffff;
+  --surface-hover-light: #f1f4f7;
+  --surface-active-light: #e3edf0;
+  --surface-elevated-light: #ffffff;
+
+  --border-light: #dce2e7;
+  --border-subtle-light: #e8edf1;
+  --border-interactive-light: #b8c4ce;
+  --field-focus-border-light: #0e6b7b;
+  --field-focus-label-light: #036372;
+
+  --text-primary-light: #13171b;
+  --text-heading-light: #0f1418;
+  --text-secondary-light: #5e6e7a;
+  --text-muted-light: #6d7d89;
+  --text-button-light: #13171b;
+
+  --primary-light: #036372;
+  --primary-hover-light: #0e6b7b;
+  --primary-active-light: #02505c;
+  --primary-ink-light: #ffffff;
+  --nav-active-bg-light: #009ba4;
+
+  --secondary-bg-light: #e5eaee;
+  --secondary-hover-light: #d9e1e7;
+
+  --accent-light: #009ba4;
+  --accent-hover-light: #0e6b7b;
+  --accent-ink-light: #ffffff;
+  --accent-surface-light: #d9eef1;
+  --accent-text-light: #0e6b7b;
+
+  --icon-primary-light: #13171b;
+  --icon-secondary-light: #5e6e7a;
+  --icon-background-light: #e5eaee;
+
+  --item-icon-outer-light: rgb(94 110 122 / 14%);
+  --item-icon-inner-light: #6d7b85;
+  --item-icon-fg-light: #ffffff;
+  --item-icon-border-light: rgb(19 23 27 / 8%);
+
+  --success-light: #1d9a61;
+  --danger-light: #d93838;
+  --warning-light: #c4731e;
+
+  --gen-digit: light-dark(#0a7aca, #38a3f1);
+  --gen-symbol: light-dark(#c96a0a, #f59e0b);
+  --switch-track-off: light-dark(#cbd5df, #484f56);
+  --modal-shadow: light-dark(
+    0 24px 64px rgb(15 20 24 / 0.18),
+    0 24px 64px rgb(0 0 0 / 0.62)
+  );
+  --circle-btn-bg: light-dark(#e6ecef, #252b31);
+  --circle-btn-hover: light-dark(#d8e1e6, #2f363e);
+
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--background);
+  color: var(--text-primary);
+  font-family:
+    "SF Pro Text",
+    -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    "Inter",
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.pl-desktop-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.pl-desktop-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.pl-desktop-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-interactive) transparent;
+}
+
+@layer components {
+  /* macOS grouped dark/light card */
+  .pl-mac-card {
+    background-color: var(--surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+
+  .pl-mac-card-divider {
+    height: 1px;
+    background-color: var(--border-subtle);
+    margin-left: 16px;
+  }
+
+  /* Circular icon buttons (< back, X close, gear settings, sidebar collapse) */
+  .pl-mac-circle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    border: 1px solid light-dark(rgb(19 23 27 / 12%), rgb(255 255 255 / 12%));
+    background-color: var(--circle-btn-bg);
+    color: var(--text-primary);
+    cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      transform 120ms ease,
+      opacity 140ms ease;
+    flex-shrink: 0;
+  }
+
+  .pl-mac-circle-btn:hover:not(:disabled) {
+    background-color: var(--circle-btn-hover);
+    border-color: light-dark(rgb(19 23 27 / 18%), rgb(255 255 255 / 18%));
+  }
+
+  .pl-passluma-spinner {
+    border: 3px solid light-dark(rgb(14 107 123 / 18%), rgb(54 194 212 / 20%));
+    border-top-color: var(--accent-text);
+    animation: pl-spin 0.85s linear infinite;
+  }
+
+  @keyframes pl-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .pl-mac-circle-btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  .pl-mac-circle-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Vibrant teal circular action (+ add, checkmark save) */
+  .pl-mac-teal-circle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 9999px;
+    border: 0;
+    background-color: var(--nav-active-bg);
+    color: #ffffff;
+    cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      transform 120ms ease,
+      opacity 140ms ease;
+    flex-shrink: 0;
+  }
+
+  .pl-mac-teal-circle-btn:hover:not(:disabled) {
+    background-color: #00b0ba;
+  }
+
+  .pl-mac-teal-circle-btn:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  .pl-mac-teal-circle-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* Full-pill primary teal CTA matching macOS screenshots */
+  .pl-mac-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 20px;
+    border-radius: 9999px;
+    border: 0;
+    background-color: var(--primary);
+    color: #ffffff;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      transform 120ms ease,
+      opacity 140ms ease;
+  }
+
+  .pl-mac-pill-btn:hover:not(:disabled) {
+    background-color: var(--primary-hover);
+  }
+
+  .pl-mac-pill-btn:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .pl-mac-pill-btn:disabled {
+    background-color: var(--accent-surface);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  /* Secondary pill button (Edit, Cancel, secondary actions) */
+  .pl-mac-pill-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    border: 1px solid var(--border-subtle);
+    background-color: var(--circle-btn-bg);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color 140ms ease,
+      transform 120ms ease;
+  }
+
+  .pl-mac-pill-secondary:hover:not(:disabled) {
+    background-color: var(--circle-btn-hover);
+  }
+
+  /* Centered macOS modal shell */
+  .pl-mac-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background-color: rgb(0 0 0 / 0.56);
+    backdrop-filter: blur(2px);
+    animation: pl-backdrop-in 160ms ease-out both;
+  }
+
+  .pl-mac-modal {
+    width: 100%;
+    max-width: 416px;
+    max-height: min(680px, calc(100vh - 48px));
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    background-color: var(--drawer-background);
+    box-shadow: var(--modal-shadow);
+    overflow: hidden;
+    animation: pl-modal-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  /* iOS / macOS teal pill toggle switch */
+  .pl-mac-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 46px;
+    height: 26px;
+    border-radius: 9999px;
+    border: 0;
+    padding: 2px;
+    background-color: var(--switch-track-off);
+    cursor: pointer;
+    transition: background-color 160ms ease;
+    flex-shrink: 0;
+  }
+
+  .pl-mac-switch[aria-checked="true"] {
+    background-color: var(--accent);
+  }
+
+  .pl-mac-switch:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .pl-mac-switch-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+    transform: translateX(0);
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .pl-mac-switch[aria-checked="true"] .pl-mac-switch-thumb {
+    transform: translateX(20px);
+  }
+
+  /* Password Generator range slider */
+  .pl-mac-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 5px;
+    border-radius: 9999px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .pl-mac-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 30px;
+    height: 20px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 1px solid rgb(0 0 0 / 0.16);
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.32);
+    cursor: pointer;
+    transition: transform 120ms ease;
+  }
+
+  .pl-mac-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.06);
+  }
+
+  /* Borderless inline inputs inside grouped cards */
+  .pl-mac-inline-input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.4;
+    outline: none;
+    box-shadow: none;
+  }
+
+  .pl-mac-inline-input:focus,
+  .pl-mac-inline-input:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  .pl-mac-inline-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  /* Floating-label auth input matching macOS */
+  .pl-auth-input-box {
+    position: relative;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    padding: 9px 14px 10px;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease;
+  }
+
+  .pl-auth-input-box:focus-within {
+    border-color: var(--border-interactive);
+  }
+
+  /* Smooth minimal motion */
+  .pl-mac-sidebar {
+    width: clamp(236px, 19vw, 294px);
+    opacity: 1;
+    transition:
+      width 210ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 170ms ease,
+      border-color 170ms ease;
+    overflow: hidden;
+  }
+
+  .pl-mac-sidebar-closed {
+    width: 0;
+    opacity: 0;
+    border-right-color: transparent;
+    pointer-events: none;
+  }
+
+  .pl-anim-view {
+    animation: pl-view-in 175ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .pl-anim-detail {
+    animation: pl-detail-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .pl-anim-subpage {
+    animation: pl-subpage-in 165ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .pl-anim-toast {
+    animation: pl-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+input:focus,
+input:focus-visible,
+textarea:focus,
+textarea:focus-visible,
+select:focus,
+select:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@keyframes pl-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pl-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes pl-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pl-detail-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pl-subpage-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes pl-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-mac-modal-backdrop,
+  .pl-mac-modal,
+  .pl-anim-view,
+  .pl-anim-detail,
+  .pl-anim-subpage,
+  .pl-anim-toast,
+  .pl-mac-sidebar {
+    animation: none !important;
+    transition: none !important;
+  }
+}

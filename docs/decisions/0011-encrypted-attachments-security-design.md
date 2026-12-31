@@ -1,7 +1,7 @@
 # Phase 3 Security Design & Threat Model: Encrypted File Attachments
 
 Date: 2026-11-30
-Status: Accepted (Phase 3 — Section 16)
+Status: Accepted
 
 ## 1. Scope and Security Objectives
 
@@ -77,12 +77,6 @@ Removing an attachment or permanently deleting its parent schedules the attachme
 
 Pending uploads time out after 15 minutes. Ready uploads time out after seven days. A sparse DynamoDB index and a one-minute EventBridge schedule drive cleanup. S3 independently expires staged objects after one day, including late PUTs. Account removal covers both storage prefixes. Environments retaining disabled sync storage keep the cleanup schedule.
 
-### 3.3 Deployment and verification
-
-Deploy the table index, bucket lifecycle policy, and Lambda worker before distributing the updated extension. Older extension builds can read existing committed files. New uploads and removal of published attachments require the updated client. The direct delete route can still cancel a reservation. Keep the cleanup schedule active while any reserved objects remain. Existing orphaned committed objects require reconciliation against the current encrypted vault records before removal.
-
-Verify cross-browser upload, download, permanent item deletion, interrupted upload, and worker retry against the development bucket before production rollout. Use a synthetic vault and verify that the browser signs the required PUT headers and that only ciphertext reaches S3.
-
 ---
 
 ## 4. Threat Model
@@ -94,4 +88,4 @@ Verify cross-browser upload, download, permanent item deletion, interrupted uplo
 | **Ciphertext substitution or truncation in S3** | Both `ciphertextSha256` and `plaintextSha256` plus exact sizes and `attachmentId` are bound in the encrypted item record and AES-GCM AAD; tampered S3 objects fail SHA-256 and GCM authentication before bytes reach UI. | An attacker with S3 write access could delete objects (denial of service), mitigated by S3 IAM scoping and versioning/backups if enabled. |
 | **Quota exhaustion / storage abuse** | Reservations hold account quota immediately. Signed PUTs bind the size and checksum, and the staged prefix expires. | Ready reservations charge quota until item sync or expiry. |
 | **Filename path traversal or bidi spoofing** | `sanitizeAttachmentFileName` strips `/`, `\`, NUL/control characters, Unicode bidi overrides (`U+202A..U+202E`, `U+2066..U+2069`), leading dots, and reserved device names (`CON`, `NUL`, etc.). | None within extension or browser download manager. |
-| **Orphaned attachments on item deletion or duplicate aliasing** | Permanent deletion queues a durable cloud cleanup with the item mutation. The worker retries S3 cleanup and quota release. | An offline deletion stays local until the item mutation syncs. Pre-existing orphans have no reliable server-side parent mapping. |
+| **Orphaned attachments on item deletion or duplicate aliasing** | Permanent deletion queues a durable cloud cleanup with the item mutation. The worker retries S3 cleanup and quota release. | An offline deletion stays local until the item mutation syncs. |

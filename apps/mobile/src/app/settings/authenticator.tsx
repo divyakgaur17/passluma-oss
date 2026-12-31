@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Pressable,
@@ -21,9 +21,35 @@ export default function AuthenticatorSettingsScreen() {
   const theme = getMobileTheme(useColorScheme());
   const { apiClient } = useVault();
   const [enrolled, setEnrolled] = useState(false);
+  const [loadingStatus, setLoadingStatus] = useState(true);
   const [secret, setSecret] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!apiClient) {
+      setLoadingStatus(false);
+      return;
+    }
+    let active = true;
+    setLoadingStatus(true);
+    void apiClient
+      .listDevices()
+      .then((res) => {
+        if (active) {
+          setEnrolled(res.authenticatorState === "enrolled");
+        }
+      })
+      .catch(() => {
+        // Keep default disabled state if status lookup fails offline.
+      })
+      .finally(() => {
+        if (active) setLoadingStatus(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiClient]);
 
   const startEnroll = async () => {
     if (!apiClient || busy) return;
@@ -107,12 +133,12 @@ export default function AuthenticatorSettingsScreen() {
                 fontWeight: "600",
               }}
             >
-              {enrolled ? "Enrolled" : "Disabled"}
+              {loadingStatus ? "Checking…" : enrolled ? "Enrolled" : "Disabled"}
             </Text>
           </View>
         </GroupedCard>
 
-        {!enrolled && !secret ? (
+        {!loadingStatus && !enrolled && !secret ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => void startEnroll()}

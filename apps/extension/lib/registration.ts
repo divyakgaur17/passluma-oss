@@ -59,6 +59,18 @@ export function registrationError(error: unknown) {
       return "That code expired. Request a new code.";
     case "HumanVerificationRequiredException":
       return "Complete the browser security verification and try again.";
+    case "SignInTabUnavailable":
+      return "Couldn’t open the sign-in tab. Try opening PassLuma again.";
+    case "SafariIdentityAccessRequiredException":
+      return "Allow PassLuma to access the Cognito identity provider in Safari Settings, then retry your code.";
+    case "SafariApiAccessRequiredException":
+      return "Allow PassLuma on api.passluma.com in Safari Settings, then try again.";
+    case "SafariSiteAccessRequiredException":
+      return "Allow PassLuma on passluma.com in Safari Settings to complete security verification.";
+    case "ServiceUnavailableException":
+      return "PassLuma’s sign-in service is temporarily unavailable. Try again in a moment.";
+    case "SessionVerificationException":
+      return "Couldn’t verify your sign-in session. Request a new code and try again.";
     case "LimitExceededException":
     case "TooManyRequestsException":
       return "Too many attempts. Wait a few minutes before trying again.";

@@ -1,4 +1,5 @@
 export * from "./encoding.js";
+export * from "./pin-wrap.js";
 export * from "./kdf.js";
 export * from "./attachments.js";
 export * from "./records.js";

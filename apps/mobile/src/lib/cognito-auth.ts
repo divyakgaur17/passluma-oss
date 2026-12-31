@@ -138,8 +138,10 @@ export async function startCognitoEmailOtp(
 ): Promise<CognitoOtpChallenge> {
   const address = email.trim().toLowerCase();
   if (attestProvider) {
-    if (typeof attestProvider !== "function") {
-      const turnstileToken = await attestProvider.verify(address);
+    const runTurnstileStart = async (
+      verify: (email: string) => Promise<string>,
+    ): Promise<CognitoOtpChallenge> => {
+      const turnstileToken = await verify(address);
       const res = await fetchWithTimeout(
         fetchFn,
         `${config.apiOrigin}/api/v1/auth/email/start`,
@@ -176,9 +178,23 @@ export async function startCognitoEmailOtp(
         };
       }
       throw new Error("Email sign-in is unavailable. Try again.");
+    };
+
+    if (
+      typeof attestProvider !== "function" &&
+      attestProvider.mode === "turnstile"
+    ) {
+      return runTurnstileStart(attestProvider.verify);
     }
 
-    const fnAttestProvider = attestProvider;
+    const fnAttestProvider =
+      typeof attestProvider === "function"
+        ? attestProvider
+        : attestProvider.attest;
+    const fallbackVerify =
+      typeof attestProvider === "function"
+        ? undefined
+        : attestProvider.fallbackVerify;
     const attemptStart = async (forceReattest: boolean) => {
       const challenge = await fetchAttestChallenge(config.apiOrigin, fetchFn);
       if (!challenge) return null;
@@ -209,7 +225,15 @@ export async function startCognitoEmailOtp(
       return { res, data, isAppleAttest };
     };
 
-    let attempt = await attemptStart(false);
+    let attempt: Awaited<ReturnType<typeof attemptStart>>;
+    try {
+      attempt = await attemptStart(false);
+    } catch (err) {
+      if (fallbackVerify) {
+        return runTurnstileStart(fallbackVerify);
+      }
+      throw err;
+    }
     if (attempt) {
       if (
         attempt.isAppleAttest &&
@@ -217,6 +241,15 @@ export async function startCognitoEmailOtp(
         attempt.data.error === "attestation_required"
       ) {
         attempt = await attemptStart(true);
+      }
+      if (
+        attempt &&
+        !attempt.res.ok &&
+        attempt.res.status === 403 &&
+        attempt.data.error === "human_verification_required" &&
+        fallbackVerify
+      ) {
+        return runTurnstileStart(fallbackVerify);
       }
       if (attempt) {
         const { res, data } = attempt;

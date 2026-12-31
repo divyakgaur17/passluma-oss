@@ -381,7 +381,7 @@ describe("inline-autofill module compiles cleanly", () => {
       rememberPasswordInput(pwInput as unknown as HTMLInputElement);
       pwInput.type = "text";
       accountInput.value = "123456789012";
-      userInput.value = "divyak";
+      userInput.value = "alice";
       pwInput.value = "FirstPass#1";
 
       expect(
@@ -1038,8 +1038,8 @@ describe("registration form contact separation and autofill", () => {
     } = await import("./inline-autofill");
 
     expect(
-      extractBillingPostalAndCountry("42 MG Road, Jodhpur, 342001, India"),
-    ).toEqual({ postalCode: "342001", country: "India" });
+      extractBillingPostalAndCountry("42 Example Road, Example City, 110001, India"),
+    ).toEqual({ postalCode: "110001", country: "India" });
 
     await withFakeDom("https://shop.example/checkout", (doc) => {
       const form = new FakeForm({ method: "post" });
@@ -1105,11 +1105,11 @@ describe("registration form contact separation and autofill", () => {
       const filled = fillPaymentCardFields(
         cardNumber as unknown as HTMLInputElement,
         {
-          cardholderName: "Divyak Gaur",
-          cardNumber: "4594530020095162",
+          cardholderName: "Alice Example",
+          cardNumber: "4111111111111111",
           expirationMonth: 7,
           expirationYear: 2027,
-          postalCode: "342001",
+          postalCode: "110001",
           country: "India",
         },
         "https://shop.example",
@@ -1117,26 +1117,26 @@ describe("registration form contact separation and autofill", () => {
       );
 
       expect(filled.length).toBe(4);
-      expect(cardNumber.value).toBe("4594 5300 2009 5162");
+      expect(cardNumber.value).toBe("4111 1111 1111 1111");
       expect(cardExp.value).toBe("07/27");
-      expect(cardName.value).toBe("Divyak Gaur");
-      expect(postal.value).toBe("342001");
+      expect(cardName.value).toBe("Alice Example");
+      expect(postal.value).toBe("110001");
       expect(cardCsc.value).toBe("");
 
       const addrFilled = fillAddressFields(
         postal as unknown as HTMLInputElement,
         {
-          streetLine1: "Near Ramanuj Kot Mandir",
-          city: "Jodhpur",
-          postalCode: "342015",
+          streetLine1: "123 Example Road",
+          city: "Example City",
+          postalCode: "110002",
           country: "India",
         },
         "https://shop.example",
         doc as unknown as Document,
       );
       expect(addrFilled.length).toBe(1);
-      expect(postal.value).toBe("342015");
-      expect(cardNumber.value).toBe("4594 5300 2009 5162");
+      expect(postal.value).toBe("110002");
+      expect(cardNumber.value).toBe("4111 1111 1111 1111");
     });
   });
 
@@ -1745,12 +1745,12 @@ describe("registration form contact separation and autofill", () => {
       expect(
         fillRegistrationContact(
           nameInput as unknown as HTMLInputElement,
-          "Divyak Gaur",
+          "Alice Example",
           "https://www.zoho.com",
           doc as unknown as Document,
         ),
       ).toBe(true);
-      expect(nameInput.value).toBe("Divyak Gaur");
+      expect(nameInput.value).toBe("Alice Example");
       expect(
         fillRegistrationContact(
           emailInput as unknown as HTMLInputElement,
@@ -1763,13 +1763,13 @@ describe("registration form contact separation and autofill", () => {
       expect(
         fillRegistrationContact(
           phoneInput as unknown as HTMLInputElement,
-          "+91 7014763882",
+          "+91 9876543210",
           "https://www.zoho.com",
           doc as unknown as Document,
         ),
       ).toBe(true);
       // Adjacent "+91" prefix in phoneWrap strips the duplicate country dial code
-      expect(phoneInput.value).toBe("7014763882");
+      expect(phoneInput.value).toBe("9876543210");
 
       // Without an adjacent prefix or tel-national, the full international number is preserved
       const plainPhone = new FakeInput({
@@ -1783,12 +1783,12 @@ describe("registration form contact separation and autofill", () => {
       expect(
         fillRegistrationContact(
           plainPhone as unknown as HTMLInputElement,
-          "+91 7014763882",
+          "+91 9876543210",
           "https://www.zoho.com",
           doc as unknown as Document,
         ),
       ).toBe(true);
-      expect(plainPhone.value).toBe("+91 7014763882");
+      expect(plainPhone.value).toBe("+91 9876543210");
 
       // Unrelated lookalike domain must still be rejected for contacts
       form.action = "https://accounts.zoho.com.evil.com/register";

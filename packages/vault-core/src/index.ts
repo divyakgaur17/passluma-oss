@@ -8,6 +8,7 @@ export * from "./password-strength.js";
 export * from "./schemas.js";
 export * from "./site-avatar.js";
 export * from "./totp.js";
+export * from "./compatible-sites.js";
 export * from "./csv-export.js";
 export * from "./vault-items.js";
 export * from "./universal-search.js";

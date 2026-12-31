@@ -18,14 +18,28 @@ coverage/
 .env*
 !.env.example
 apps/extension/auth.local.json
+dynamodb-local-metadata.json
+GoogleService-Info.plist
+google-services.json
 *.pem
 *.key
+*.cer
+*.der
 *.jks
+*.keystore
 *.p8
 *.p12
 *.mobileprovision
+*.provisionprofile
 *.crx
 *.secret
+
+# Native generated & build outputs
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/apple-extensions/PassLumaSafariExtension/Resources/
+apps/mobile/ios/
+apps/mobile/android/
 
 # Infrastructure local state & private vars
 .terraform/

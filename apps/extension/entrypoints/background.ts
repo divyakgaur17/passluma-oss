@@ -5,6 +5,10 @@ import {
   vaultInbox,
 } from "../lib/vault-notifications";
 import { BrowserVerificationRequired } from "../lib/inline-auth";
+import {
+  isSafariExtensionRuntime,
+  safariBiometricUnlock,
+} from "../lib/safari-native-bridge";
 import { browser } from "wxt/browser";
 import {
   type AccountSecurityEvent,
@@ -168,6 +172,10 @@ import {
 } from "../lib/vault-migration";
 import { synchronizeVault } from "../lib/vault-sync";
 import { handleAttachmentAction } from "../lib/background/attachments";
+import {
+  CLIPBOARD_CLEAR_PENDING_SESSION_KEY,
+  createClipboardDomain,
+} from "../lib/background/clipboard";
 import { createInlineAutofillDomain } from "../lib/background/inline-autofill";
 import { createPopupAuthDomain } from "../lib/background/popup-auth";
 import { createMessageRouter } from "../lib/background/router";
@@ -185,7 +193,6 @@ import {
   SYNC_ALARM,
   type CachedVaultItem,
   type DecryptedVaultCache,
-  type DomainMessageHandler,
   type UnlockedSession,
   type UnlockedVaultActionContext,
 } from "../lib/background/types";
@@ -235,7 +242,7 @@ export default defineBackground(() => {
       },
     );
     if (details.reason !== "install") return;
-    const onboardingUrl = browser.runtime.getURL("/get-started.html");
+    const onboardingUrl = browser.runtime.getURL("/account.html#register");
     void browser.tabs
       ?.create?.({ url: onboardingUrl, active: true })
       ?.catch?.(() => {});
@@ -247,14 +254,16 @@ export default defineBackground(() => {
   const popupPage = browser.runtime.getURL("/popup.html");
   const loginPrompts = createSiteLoginPrompts();
   const trustedLoginStorage =
-    browser.storage?.local
-      ?.setAccessLevel({
-        accessLevel: "TRUSTED_CONTEXTS",
-      })
-      .then(
-        () => true,
-        () => false,
-      ) ?? Promise.resolve(false);
+    typeof browser.storage?.local?.setAccessLevel === "function"
+      ? browser.storage.local
+          .setAccessLevel({
+            accessLevel: "TRUSTED_CONTEXTS",
+          })
+          .then(
+            () => true,
+            () => false,
+          )
+      : Promise.resolve(true);
   void browser.storage?.session
     ?.setAccessLevel?.({
       accessLevel: "TRUSTED_CONTEXTS",
@@ -307,118 +316,15 @@ export default defineBackground(() => {
   const passkeyPromptPage = browser.runtime.getURL("/passkey-prompt.html");
   const clipboardClearPage = browser.runtime.getURL("/clipboard-clear.html");
   const extensionOrigin = browser.runtime.getURL("/").slice(0, -1);
-  const CLIPBOARD_CLEAR_ALARM = "passluma-clipboard-clear";
-  const CLIPBOARD_CLEAR_PENDING_SESSION_KEY =
-    "passluma.clipboardClearPending.v1";
   const PENDING_SHARE_CLAIM_SESSION_KEY = "passluma.pendingShareClaim";
   const PROTECTED_UNLOCK_SESSION_KEY = "passluma_protected_unlocked_until";
-  let clipboardClearTimer: ReturnType<typeof setTimeout> | undefined;
-  let clipboardClearPending = false;
-
-  async function clearClipboardViaOffscreen() {
-    clipboardClearPending = false;
-    if (clipboardClearTimer !== undefined) {
-      clearTimeout(clipboardClearTimer);
-      clipboardClearTimer = undefined;
-    }
-    void browser.alarms?.clear?.(CLIPBOARD_CLEAR_ALARM)?.catch?.(() => {});
-    void browser.storage?.session
-      ?.remove?.(CLIPBOARD_CLEAR_PENDING_SESSION_KEY)
-      ?.catch?.(() => {});
-    const offscreen = (
-      globalThis as typeof globalThis & {
-        chrome?: {
-          offscreen?: {
-            hasDocument?: () => Promise<boolean>;
-            createDocument: (opts: {
-              url: string;
-              reasons: string[];
-              justification: string;
-            }) => Promise<void>;
-            closeDocument: () => Promise<void>;
-          };
-        };
-      }
-    ).chrome?.offscreen;
-    if (!offscreen) return;
-    let created = false;
-    try {
-      const hasDoc = offscreen.hasDocument
-        ? await offscreen.hasDocument()
-        : false;
-      if (!hasDoc) {
-        await offscreen.createDocument({
-          url: clipboardClearPage,
-          reasons: ["CLIPBOARD"],
-          justification: "Clear copied PassLuma secret from clipboard after timeout or vault lock.",
-        });
-        created = true;
-      }
-      await browser.runtime.sendMessage({
-        passLumaOffscreenClearClipboard: true,
-      });
-    } catch {
-      // Offscreen document unavailable in non-Chrome or test runtimes.
-    } finally {
-      if (created) {
-        await offscreen.closeDocument().catch(() => {});
-      }
-    }
-  }
-
-  function scheduleClipboardClear(delaySeconds: number) {
-    const clamped = Math.min(600, Math.max(1, Math.round(delaySeconds)));
-    clipboardClearPending = true;
-    const clearAt = Date.now() + clamped * 1000;
-    if (clipboardClearTimer !== undefined) {
-      clearTimeout(clipboardClearTimer);
-      clipboardClearTimer = undefined;
-    }
-    // SEC-32: Persist pending clipboard clear in session storage so a lock()
-    // after MV3 service-worker suspension still clears copied secrets.
-    void browser.storage?.session
-      ?.set?.({ [CLIPBOARD_CLEAR_PENDING_SESSION_KEY]: clearAt })
-      ?.catch?.(() => {});
-    void Promise.resolve(
-      browser.alarms?.create?.(CLIPBOARD_CLEAR_ALARM, {
-        when: clearAt,
-      }),
-    ).catch(() => {});
-    clipboardClearTimer = setTimeout(() => {
-      clipboardClearTimer = undefined;
-      void clearClipboardViaOffscreen();
-    }, clamped * 1000);
-  }
-
-  const handleClipboardClearMessage: DomainMessageHandler = (
-    message,
-    sender,
-    respond,
-  ) => {
-    const req = message?.passLumaScheduleClipboardClear as
-      | { delaySeconds?: unknown }
-      | undefined;
-    if (!req || typeof req !== "object") return false;
-    const senderPage = sender?.url?.split(/[?#]/, 1)[0];
-    const trustedPage =
-      sender?.id === browser.runtime.id &&
-      (senderPage === popupPage ||
-        senderPage === vaultPage ||
-        senderPage === accountPage ||
-        Boolean(inlineContentSender(sender)));
-    if (
-      !trustedPage ||
-      typeof req.delaySeconds !== "number" ||
-      !Number.isFinite(req.delaySeconds) ||
-      req.delaySeconds <= 0
-    ) {
-      respond({ ok: false });
-      return "handled";
-    }
-    scheduleClipboardClear(req.delaySeconds);
-    respond({ ok: true });
-    return "handled";
-  };
+  const clipboardDomain = createClipboardDomain({
+    clipboardClearPage,
+    popupPage,
+    vaultPage,
+    accountPage,
+    isTrustedContentSender: (sender) => Boolean(inlineContentSender(sender)),
+  });
   let unlocked: UnlockedSession | undefined;
   let decryptedCache: DecryptedVaultCache | undefined;
   let decryptedCacheEpoch = 0;
@@ -777,21 +683,7 @@ export default defineBackground(() => {
     void browser.alarms?.clear?.(REMEMBERED_UNLOCK_ALARM)?.catch?.(() => {});
     void browser.alarms?.clear?.(SYNC_ALARM)?.catch?.(() => {});
     void browser.alarms?.clear?.(BREACH_CHECK_ALARM)?.catch?.(() => {});
-    if (clipboardClearPending) {
-      void clearClipboardViaOffscreen();
-    } else {
-      // SEC-32: If the MV3 service worker restarted after a secret was copied,
-      // check session storage so locking still clears the clipboard.
-      void browser.storage?.session
-        ?.get?.(CLIPBOARD_CLEAR_PENDING_SESSION_KEY)
-        ?.then?.((bag) => {
-          const pendingUntil = bag?.[CLIPBOARD_CLEAR_PENDING_SESSION_KEY];
-          if (typeof pendingUntil === "number" && pendingUntil > 0) {
-            return clearClipboardViaOffscreen();
-          }
-        })
-        ?.catch?.(() => {});
-    }
+    clipboardDomain.clearIfPending();
     void browser.runtime.sendMessage({ vaultLocked: true }).catch(() => {});
     const forgotten = Promise.all([
       writeRememberedUnlock(),
@@ -824,8 +716,7 @@ export default defineBackground(() => {
   }
 
   browser.alarms.onAlarm.addListener(({ name }) => {
-    if (name === CLIPBOARD_CLEAR_ALARM) {
-      void clearClipboardViaOffscreen();
+    if (clipboardDomain.onAlarm(name)) {
       return;
     }
     if (
@@ -1670,12 +1561,14 @@ export default defineBackground(() => {
     const active = await accounts.activeAccount();
     if (!active) {
       if (unlocked) await lock();
-      const trustedBrowserEmail = await accounts
-        .trustedBrowserEmail()
-        .catch(() => undefined);
+      const trustedBrowserEmails = await accounts
+        .trustedBrowserEmails()
+        .catch(() => []);
+      const trustedBrowserEmail = trustedBrowserEmails[0];
       return {
         state: "empty",
         ...(trustedBrowserEmail ? { trustedBrowserEmail } : {}),
+        ...(trustedBrowserEmails.length > 0 ? { trustedBrowserEmails } : {}),
       };
     }
     if (
@@ -3105,6 +2998,79 @@ export default defineBackground(() => {
         } catch {
           return {
             error: "Couldn’t unlock the vault. Check your master password.",
+          };
+        }
+      });
+    }
+
+    if (request.action === "unlock-biometric") {
+      return runExclusive(version, async () => {
+        if (!isSafariExtensionRuntime()) {
+          return { error: "Biometric unlock is only available in Safari." };
+        }
+        try {
+          const active = accounts ? await accounts.activeAccount() : null;
+          if (accounts && !active) {
+            if (unlocked) await lock();
+            return { error: "Sign in to your account to unlock this vault." };
+          }
+          const existing = active
+            ? await readVault(active.owner)
+            : await readVault();
+          if (!existing) {
+            return { error: "No PassLuma vault is available on this browser." };
+          }
+          const owner = { issuer: existing.issuer, subject: existing.subject };
+          const accountKey = `${owner.issuer}#${owner.subject}`;
+          const bio = await safariBiometricUnlock(
+            accountKey,
+            "Unlock PassLuma in Safari",
+          );
+          if (!bio.ok || !bio.secret) {
+            if (bio.error === "key_not_found") {
+              return {
+                error:
+                  "Enable Touch ID in the PassLuma app first, or unlock with your master password.",
+              };
+            }
+            if (bio.error === "cancelled") {
+              return { error: "Biometric unlock was cancelled." };
+            }
+            return {
+              error:
+                "Biometric unlock isn’t available right now. Use your master password.",
+            };
+          }
+          const rawKeyBytes = fromBase64Url(bio.secret, 32);
+          let key: CryptoKey;
+          try {
+            key = await importAesGcmKey(rawKeyBytes, false);
+          } finally {
+            rawKeyBytes.fill(0);
+          }
+          const vaultId =
+            existing.version === 2 ? existing.vaultId : LOCAL_V1_VAULT_ID;
+          const records = await listEncryptedRecords(owner);
+          const firstItem = records[0];
+          if (firstItem) {
+            await decryptRecord({
+              vaultKey: key,
+              owner,
+              vaultId,
+              itemId: firstItem.itemId,
+              keyVersion: firstItem.keyVersion,
+              clientRevision: firstItem.revision,
+              envelope: firstItem.envelope,
+            });
+          }
+          if (!(await setUnlockedFromEnvelope(key, existing, version))) {
+            return await resolveStatus();
+          }
+          return unlockedStatus();
+        } catch {
+          return {
+            error:
+              "Couldn’t unlock with biometrics. Unlock with your master password instead.",
           };
         }
       });
@@ -6631,7 +6597,7 @@ export default defineBackground(() => {
     createMessageRouter({
       runtimeId: browser.runtime.id,
       handlers: [
-        handleClipboardClearMessage,
+        clipboardDomain.handleMessage,
         handleShareHandoffMessage,
         popupAuthDomain.handleMessage,
         inlineAutofillDomain.handleMessage,

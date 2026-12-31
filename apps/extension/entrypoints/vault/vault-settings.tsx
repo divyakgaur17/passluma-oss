@@ -50,6 +50,7 @@ import {
   type BrowserPasswordManagerStatus,
 } from "../../lib/browser-password-manager";
 import type { EmailChallenge } from "../../lib/inline-auth";
+import { safariEnsureOriginPermission } from "../../lib/safari-native-bridge";
 import {
   requestVault,
   type DecryptedCollection,
@@ -468,6 +469,15 @@ export function VaultSettingsPanel({
         __PASSLUMA_AUTH__?.inlineSignIn
       ) {
         try {
+          const allowed = await safariEnsureOriginPermission(
+            __PASSLUMA_AUTH__?.turnstileVerifyUrl,
+          );
+          if (!allowed) {
+            onError(
+              "Allow PassLuma on passluma.com in Safari Settings to complete security verification.",
+            );
+            return;
+          }
           const started = await accounts.startInlineSignIn(activeEmail);
           if (started.mode === "signin") {
             pendingAccountActionRef.current = action;

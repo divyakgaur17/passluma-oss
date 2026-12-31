@@ -267,7 +267,7 @@ describe("universal search allowlist and grouping", () => {
           firstName: "",
           lastName: "",
           emails: [],
-          phones: ["70147 63882"],
+          phones: ["98765 43210"],
           notes: "",
           favorite: false,
           custom: [
@@ -288,7 +288,7 @@ describe("universal search allowlist and grouping", () => {
           addressType: "residential" as const,
           title: "Home",
           streetLine1: "123 Main St",
-          phone: "+91 70147 63882",
+          phone: "+91 98765 43210",
           notes: "",
           favorite: false,
           custom: [],
@@ -330,7 +330,7 @@ describe("universal search allowlist and grouping", () => {
         itemId: "id_phone_1",
         editToken: "tok_p1",
         kind: "phone",
-        value: "+91 70147 63882",
+        value: "+91 98765 43210",
         label: "jio (Cell)",
       },
     ]);
@@ -345,9 +345,9 @@ describe("universal search allowlist and grouping", () => {
           schema: 2 as const,
           type: "PERSONAL_IDENTITY" as const,
           profileType: "personal" as const,
-          title: "Divyak Gaur",
-          firstName: "Divyak",
-          lastName: "Gaur",
+          title: "Alice Example",
+          firstName: "Alice",
+          lastName: "Example",
           emails: [],
           phones: [],
           notes: "",
@@ -364,7 +364,7 @@ describe("universal search allowlist and grouping", () => {
         itemId: "id_name_1",
         editToken: "tok_n1",
         kind: "name",
-        value: "Divyak Gaur",
+        value: "Alice Example",
         label: "Name",
       },
     ]);
@@ -373,8 +373,8 @@ describe("universal search allowlist and grouping", () => {
         itemId: "id_name_1",
         editToken: "tok_n1",
         kind: "name",
-        value: "Divyak",
-        label: "Divyak Gaur",
+        value: "Alice",
+        label: "Alice Example",
       },
     ]);
     expect(extractPersonalContactOptions(withNames, "lastName")).toEqual([
@@ -382,8 +382,8 @@ describe("universal search allowlist and grouping", () => {
         itemId: "id_name_1",
         editToken: "tok_n1",
         kind: "name",
-        value: "Gaur",
-        label: "Divyak Gaur",
+        value: "Example",
+        label: "Alice Example",
       },
     ]);
   });

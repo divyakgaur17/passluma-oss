@@ -94,6 +94,7 @@ import { PopupAuthGate } from "./auth-gate";
 import { AutofillPanel } from "./autofill-panel";
 import { CopyCredentialMenu } from "./copy-credential-menu";
 import { PopupCredentialDetail } from "./credential-detail";
+import { SafariPermissionBanner } from "./safari-permission-banner";
 import { SiteLoginPanel } from "./site-login-panel";
 import {
   getPopupRowDisplay,
@@ -220,6 +221,9 @@ function Popup() {
   const [password, setPassword] = useState("");
   const [keepUnlocked, setKeepUnlocked] = useState(false);
   const [useEmailVerification, setUseEmailVerification] = useState(false);
+  const [selectedTrustedEmail, setSelectedTrustedEmail] = useState<
+    string | undefined
+  >(undefined);
   const [emptyVaultStatus, setEmptyVaultStatus] = useState<
     "checking" | "setup" | "unlock"
   >("unlock");
@@ -740,12 +744,18 @@ function Popup() {
   );
 
   const stateName = status && "state" in status ? status.state : undefined;
+  const trustedBrowserEmails =
+    status && "state" in status && status.state === "empty"
+      ? (status.trustedBrowserEmails ??
+        (status.trustedBrowserEmail ? [status.trustedBrowserEmail] : []))
+      : [];
   const trustedBrowserEmail =
-    status &&
-    "trustedBrowserEmail" in status &&
-    !accountEmail &&
-    !useEmailVerification
-      ? status.trustedBrowserEmail
+    !accountEmail && !useEmailVerification && trustedBrowserEmails.length > 0
+      ? ((selectedTrustedEmail &&
+          trustedBrowserEmails.find(
+            (e) => e.toLowerCase() === selectedTrustedEmail.toLowerCase(),
+          )) ??
+        trustedBrowserEmails[0])
       : undefined;
 
   useEffect(() => {
@@ -791,15 +801,16 @@ function Popup() {
           stateName={stateName}
           emptyVaultStatus={emptyVaultStatus}
           trustedBrowserEmail={trustedBrowserEmail}
+          trustedBrowserEmails={trustedBrowserEmails}
           onSelectRememberedAccount={(email) => {
-            if (
-              !status ||
-              !("state" in status) ||
-              status.state !== "empty" ||
-              status.trustedBrowserEmail?.toLowerCase() !== email.toLowerCase()
-            )
-              return false;
+            const matched = trustedBrowserEmails.find(
+              (entry) => entry.toLowerCase() === email.toLowerCase(),
+            );
+            if (!matched) return false;
+            setSelectedTrustedEmail(matched);
             setUseEmailVerification(false);
+            setError("");
+            setPassword("");
             return true;
           }}
           onUseEmailVerification={() => {
@@ -823,9 +834,45 @@ function Popup() {
           busy={busy}
           error={error}
           onUnlock={handleUnlock}
+          onBiometricUnlock={async () => {
+            setBusy(true);
+            setError("");
+            try {
+              const res = await requestVault({ action: "unlock-biometric" });
+              if ("error" in res) {
+                setError(res.error);
+              } else if ("state" in res) {
+                setStatus(res);
+                if (res.state === "unlocked") {
+                  await loadVault(true);
+                }
+              }
+            } catch {
+              setError("Couldn’t reach the vault.");
+            } finally {
+              setBusy(false);
+            }
+          }}
             {...(accounts
               ? {
                   onStartEmailSignIn: async (email: string) => {
+                    // Opening verification dismisses Safari's popup, so the account tab owns the request.
+                    if (import.meta.env.BROWSER === "safari") {
+                      const id = crypto.randomUUID();
+                      const key = `passluma.signIn.${id}`;
+                      await browser.storage.session.set({
+                        [key]: { email, expiresAt: Date.now() + 60_000 },
+                      });
+                      try {
+                        await browser.tabs.create({
+                          url: browser.runtime.getURL("/account.html") + "?request=" + id + "#sign-in",
+                        });
+                      } catch {
+                        await browser.storage.session.remove(key);
+                        throw new EmailAuthError("SignInTabUnavailable", "Could not open the sign-in tab.");
+                      }
+                      return;
+                    }
                     const response = (await browser.runtime.sendMessage({
                       popupAuth: { action: "start-inline-sign-in", email },
                     })) as PopupAuthStartResponse | undefined;
@@ -986,6 +1033,8 @@ function Popup() {
 
                   {vaultSubTab === "logins" ? (
                     <>
+
+                  <SafariPermissionBanner />
 
                   <SiteLoginPanel
                     site={siteLogin}

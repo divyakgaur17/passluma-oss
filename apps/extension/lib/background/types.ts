@@ -152,12 +152,24 @@ export async function inlinePaused(origin: string): Promise<boolean> {
   return (await browser.storage.local.get(key))[key] === true;
 }
 
+export function isActiveDocumentLifecycle(
+  sender: Pick<NonNullable<BackgroundSender>, "documentLifecycle"> | undefined,
+): boolean {
+  // Chromium populates documentLifecycle ("active" | "prerender" | "cached" |
+  // "pending_deletion"); Firefox does not implement it (undefined). Reject any
+  // explicitly non-active lifecycle while allowing Firefox's undefined value.
+  return (
+    sender?.documentLifecycle === undefined ||
+    sender.documentLifecycle === "active"
+  );
+}
+
 export function loginObserverSender(sender: BackgroundSender) {
   if (
     sender?.id !== browser.runtime.id ||
     !sender.url ||
     sender.frameId !== 0 ||
-    sender.documentLifecycle !== "active"
+    !isActiveDocumentLifecycle(sender)
   )
     return null;
   const origin = parsePageUrl(sender.url)?.origin;
@@ -172,7 +184,7 @@ export function inlineContentSender(sender: BackgroundSender) {
     sender?.id !== browser.runtime.id ||
     !sender.url ||
     sender.frameId !== 0 ||
-    sender.documentLifecycle !== "active"
+    !isActiveDocumentLifecycle(sender)
   )
     return null;
   const parsed = parsePageUrl(sender.url);
@@ -191,7 +203,7 @@ export function inlineFrameSender(sender: BackgroundSender) {
     !sender.url ||
     sender.frameId === undefined ||
     sender.frameId < 0 ||
-    sender.documentLifecycle !== "active"
+    !isActiveDocumentLifecycle(sender)
   )
     return null;
   const parsed = parsePageUrl(sender.url);

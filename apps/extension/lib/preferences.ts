@@ -5,6 +5,10 @@ import {
   type ThemePreference,
   type VaultPreferences,
 } from "@passluma/vault-core";
+import {
+  isSafariExtensionRuntime,
+  safariCopyConcealed,
+} from "./safari-native-bridge";
 
 export const PREFERENCES_STORAGE_KEY = "passluma.preferences.v1";
 const THEME_CACHE_KEY = "passluma-color-scheme";
@@ -101,7 +105,16 @@ export async function copyWithAutoClear(
   clearSeconds: number,
   isSecret: boolean,
 ): Promise<void> {
-  await navigator.clipboard.writeText(value);
+  let wroteConcealed = false;
+  if (isSecret && isSafariExtensionRuntime()) {
+    wroteConcealed = await safariCopyConcealed(
+      value,
+      clearSeconds > 0 ? clearSeconds : 0,
+    );
+  }
+  if (!wroteConcealed) {
+    await navigator.clipboard.writeText(value);
+  }
   const currentToken = ++clipboardToken;
   if (clipboardTimer !== undefined) {
     clearTimeout(clipboardTimer);
@@ -116,6 +129,8 @@ export async function copyWithAutoClear(
       passLumaScheduleClipboardClear: { delaySeconds: clearSeconds },
     })
     ?.catch?.(() => {});
+
+  if (wroteConcealed) return;
 
   clipboardTimer = setTimeout(() => {
     void (async () => {

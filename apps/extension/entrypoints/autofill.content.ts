@@ -4220,6 +4220,56 @@ export default defineContentScript({
         }
       });
     }
+    if (
+      isTopFrame &&
+      window.location.origin === "https://passluma.com" &&
+      (window.location.pathname === "/verify-browser.html" ||
+        window.location.pathname === "/verify-browser")
+    ) {
+      let relayedKey = "";
+      const relayTurnstileResult = (state: string, token: string) => {
+        const cleanState = state.trim();
+        const cleanToken = token.trim();
+        if (!cleanState || !cleanToken) return;
+        const key = `${cleanState}:${cleanToken}`;
+        if (key === relayedKey) return;
+        relayedKey = key;
+        void browser.runtime
+          .sendMessage({
+            passLumaTurnstileResult: { state: cleanState, token: cleanToken },
+          })
+          .catch(() => undefined);
+      };
+      const relayFromHash = () => {
+        const hashParams = new URLSearchParams(
+          window.location.hash.replace(/^#/, ""),
+        );
+        const state = hashParams.get("state");
+        const token = hashParams.get("turnstileToken");
+        if (state && token) {
+          relayTurnstileResult(state, token);
+        }
+      };
+      window.addEventListener("message", (event) => {
+        if (event.origin !== window.location.origin || event.source !== window) {
+          return;
+        }
+        const data = event.data as {
+          type?: unknown;
+          state?: unknown;
+          token?: unknown;
+        } | null;
+        if (
+          data?.type === "PASSLUMA_TURNSTILE_RESULT" &&
+          typeof data.state === "string" &&
+          typeof data.token === "string"
+        ) {
+          relayTurnstileResult(data.state, data.token);
+        }
+      });
+      window.addEventListener("hashchange", relayFromHash);
+      relayFromHash();
+    }
     const focused = document.activeElement;
     if (focused instanceof HTMLInputElement && badges.has(focused))
       void open(focused, true);

@@ -1,6 +1,6 @@
 # Phase 3 encrypted vault protocol, envelopes, and recovery proof
 
-This record freezes the Phase 3 cryptographic envelopes, Argon2id bounds, nonce budget, backup format, and zero-exposure recovery proof prior to credential-record and sync implementation.
+This record freezes the Phase 3 cryptographic envelopes, Argon2id bounds, nonce budget, backup format, and zero-exposure recovery proof for the encrypted vault protocol.
 
 ## 1. Key hierarchy and domain separation
 

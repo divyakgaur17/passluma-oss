@@ -11,7 +11,7 @@
 - **Chrome Web Store `v1.1.2`:** Added default password manager control (`privacy` permission + Settings toggle), MV3 `use_dynamic_url` WebAuthn/inline-search fixes, modal event isolation, `Sec-WebSocket-Protocol` Sync Hub auth, `ExtensionErrorBoundary`, and 16/16 Playwright E2E passing.
 - **iOS `v1.0.4` (Build 10) submitted to App Store Connect:** Added branded PassLuma AutoFill splash, instant QuickType fills, Snapchat duplicate-save suppression, synchronous `Last used` persistence, Hot Updater RSA-SHA256 signed OTA support, and Apple App Attest + in-app Turnstile.
 - **Security & Performance Remediation (`SEC-1`–`SEC-40`, `PERF-1`–`PERF-16`):** Keyless zero-knowledge pending email invites, strict sharing & email rate limits, SSRF-hardened `services/icons`, WebAuthn `UV` truthfulness, Android signing-cert-pinned `AutofillService` and DAL-verified Passkey provider, OWASP Argon2id bounds, mobile Argon2id PIN KDF, DynamoDB conflict retries, `BatchGetItem`/`BatchWriteItem` batching, and supply-chain CVE overrides (`pnpm audit --audit-level=high` clean).
-- **Open-source release workflow:** Added `scripts/sync-to-oss.py` (`pnpm sync:oss`) for mirroring public packages/apps/services to `passluma-oss` with leak gating.
+- **Open-source release workflow:** Published `passluma-oss` with automated secret/PII scrubbing and leak gating.
 
 ## 2026-12-20 to 2026-12-23 — Mobile App, Real-Time Sync Hub, 4-Tier Sharing & HIBP
 

@@ -39,6 +39,7 @@ import {
   useColorScheme,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Add2faTokenModal } from "../../components/Add2faTokenModal";
 import {
   AttachFileActionSheet,
   AttachedFilesModal,
@@ -258,7 +259,7 @@ function OwnedItemEditScreen({
   const [totp, setTotp] = useState(
     existing && isLoginItem(existing.item) ? (existing.item.totp ?? "") : "",
   );
-  const [totpVisible, setTotpVisible] = useState(false);
+  const [totpModalVisible, setTotpModalVisible] = useState(false);
   const [url, setUrl] = useState(
     existing && isLoginItem(existing.item) ? existing.item.url : "",
   );
@@ -551,7 +552,7 @@ function OwnedItemEditScreen({
       setDoorCode("");
       setNotes("");
       setPasswordVisible(false);
-      setTotpVisible(false);
+      setTotpModalVisible(false);
       setCardNumberVisible(false);
       setAccountNumberVisible(false);
       setDocNumberVisible(false);
@@ -1549,41 +1550,56 @@ function OwnedItemEditScreen({
                   ) : null}
                 </View>
                 <CardDivider />
-                <View style={styles.field}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    totp.trim() ? "Manage 2FA token" : "Add 2FA token"
+                  }
+                  onPress={() => setTotpModalVisible(true)}
+                  style={({ pressed }) => [
+                    styles.field,
+                    pressed && { opacity: 0.72 },
+                  ]}
+                >
                   <Text style={[styles.label, { color: theme.textMuted }]}>
-                    Authenticator setup key (2FA)
+                    2-factor authentication (2FA)
                   </Text>
-                  <View style={styles.passwordRow}>
-                    <TextInput
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      secureTextEntry={!totpVisible}
-                      placeholder="Add 2FA secret or otpauth:// URI"
-                      placeholderTextColor={theme.textMuted}
-                      style={[
-                        styles.input,
-                        styles.flex,
-                        { color: theme.textPrimary },
-                      ]}
-                      value={totp}
-                      onChangeText={setTotp}
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        totpVisible ? "Hide 2FA key" : "Reveal 2FA key"
-                      }
-                      onPress={() => setTotpVisible((v) => !v)}
-                      style={styles.eyeBtn}
+                  <View
+                    style={[
+                      styles.passwordRow,
+                      { justifyContent: "space-between", marginTop: 4 },
+                    ]}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 10,
+                        flex: 1,
+                      }}
                     >
                       <Ionicons
-                        name={totpVisible ? "eye-off-outline" : "eye-outline"}
+                        name="shield-checkmark-outline"
                         size={20}
                         color={theme.accentBright}
                       />
-                    </Pressable>
+                      <Text
+                        style={{
+                          color: theme.textPrimary,
+                          fontSize: 16,
+                          fontWeight: "500",
+                        }}
+                      >
+                        {totp.trim() ? "2FA token active" : "Add 2FA token"}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={18}
+                      color={theme.textMuted}
+                    />
                   </View>
-                </View>
+                </Pressable>
               </GroupedCard>
 
               <GroupedCard label="Website">
@@ -3366,6 +3382,15 @@ function OwnedItemEditScreen({
           setSelectedCollectionIds(nextIds);
           setLegacyCollections(nextLegacy);
         }}
+      />
+
+      <Add2faTokenModal
+        visible={totpModalVisible}
+        loginTitle={title}
+        loginUrl={url}
+        currentTotp={totp}
+        onClose={() => setTotpModalVisible(false)}
+        onSaveTotp={setTotp}
       />
 
       <Modal

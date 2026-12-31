@@ -274,6 +274,7 @@ export type VaultRequest =
       trustedBrowserEmail?: string;
     }
   | { action: "sign-in-browser"; password: string; sessionId: string }
+  | { action: "unlock-biometric"; sessionId?: string }
   | { action: "unlock-recovery"; recoveryKey: string; sessionId?: string }
   | { action: "upgrade-cloud"; sessionId: string; password: string }
   | {
@@ -414,7 +415,11 @@ export type VaultSyncStatus = {
 };
 
 export type VaultResult =
-  | { state: "empty"; trustedBrowserEmail?: string }
+  | {
+      state: "empty";
+      trustedBrowserEmail?: string;
+      trustedBrowserEmails?: string[];
+    }
   | { state: "locked"; hasRecoveryKey?: boolean; email?: string }
   | (VaultUnlockedStatus & { recoveryKeyFormatted?: string })
   | { signOut: SignOutStatus }

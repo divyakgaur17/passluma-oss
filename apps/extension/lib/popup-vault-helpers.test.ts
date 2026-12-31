@@ -39,8 +39,8 @@ describe("popup-vault-helpers", () => {
         type: "GOVERNMENT_ID",
         title: "Passport",
         documentType: "passport",
-        documentNumber: "C0643100",
-        holderName: "Divyak Gaur",
+        documentNumber: "X0000000",
+        holderName: "Alice Example",
       },
     };
     const emailItem: DecryptedUniversalItem = {
@@ -65,8 +65,8 @@ describe("popup-vault-helpers", () => {
         ...commonV2,
         type: "PAYMENT_CARD",
         title: "Debit",
-        cardholderName: "Divyak",
-        cardNumber: "4111111111115162",
+        cardholderName: "Alice",
+        cardNumber: "4111111111111111",
         expirationMonth: 12,
         expirationYear: 2030,
         cardType: "debit",
@@ -92,7 +92,7 @@ describe("popup-vault-helpers", () => {
           firstName: "",
           lastName: "",
           emails: [],
-          phones: ["+91 70147 63882"],
+          phones: ["+91 98765 43210"],
           custom: [{ label: "_subtype", value: "phone", hidden: false }],
         },
       },
@@ -121,17 +121,17 @@ describe("popup-vault-helpers", () => {
       plaintext: {
         ...commonV2,
         type: "GOVERNMENT_ID",
-        title: "Divyak Gaur",
+        title: "Alice Example",
         documentType: "passport",
-        documentNumber: "C0643100",
-        holderName: "Divyak Gaur",
+        documentNumber: "X0000000",
+        holderName: "Alice Example",
       },
     };
     const idGroups = groupPopupCategoryItems("ids", [idItem]);
     expect(idGroups.map((g) => g.label)).toEqual(["PASSPORT"]);
     const idRow = getPopupRowDisplay(idItem);
-    expect(idRow.title).toBe("Divyak Gaur");
-    expect(idRow.subtitle).toBe("C0643100");
+    expect(idRow.title).toBe("Alice Example");
+    expect(idRow.subtitle).toBe("X0000000");
     expect(idRow.quickCopy?.toast).toBe("Passport number copied to clipboard");
 
     const noteA: DecryptedUniversalItem = {
@@ -141,7 +141,7 @@ describe("popup-vault-helpers", () => {
         ...commonV2,
         type: "SECURE_NOTE",
         title: "GOA",
-        notes: "Goa\n1180 train ticket",
+        notes: "Travel\n1180 note",
       },
     };
     const noteB: DecryptedUniversalItem = {
@@ -160,7 +160,7 @@ describe("popup-vault-helpers", () => {
       "Accounts",
       "GOA",
     ]);
-    expect(getPopupRowDisplay(noteA).subtitle).toBe("Goa 1180 train ticket");
+    expect(getPopupRowDisplay(noteA).subtitle).toBe("Travel 1180 note");
     expect(getPopupRowDisplay(noteA).quickCopy).toBeNull();
     expect(getPopupRowDisplay(noteB).subtitle).toBe("••••••••");
   });
@@ -228,7 +228,7 @@ describe("popup-vault-helpers", () => {
           title: "Passport",
           documentType: "passport",
           documentNumber: "1234",
-          holderName: "Divyak",
+          holderName: "Alice",
         },
       },
     ];

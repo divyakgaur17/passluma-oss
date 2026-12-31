@@ -20,7 +20,8 @@ Please include:
 
 ## Supported Scope
 
-- PassLuma Chrome MV3 extension (`apps/extension`) and mobile app (`apps/mobile`)
+- PassLuma browser extensions for Chrome, Firefox, and Safari (`apps/extension`)
+- PassLuma macOS desktop app and native Apple extensions (`apps/desktop`)
 - PassLuma iOS & Android mobile app and native autofill/passkey extensions (`apps/mobile`)
 - Shared cryptography and vault-core packages (`packages/crypto`, `packages/vault-core`)
 - PassLuma AWS backend handlers, Cloudflare edge services (`services/api`, `services/sync-hub`, `services/icons`), and Terraform stack (`infrastructure/terraform`)

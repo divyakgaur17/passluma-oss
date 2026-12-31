@@ -8,13 +8,22 @@
   },
   "scripts": {
     "dev:extension": "pnpm --filter @passluma/extension dev",
+    "dev:firefox": "pnpm --filter @passluma/extension dev:firefox",
+    "dev:desktop": "pnpm --filter @passluma/desktop dev",
     "dev:api": "pnpm --filter @passluma/api dev",
     "build": "pnpm -r --if-present run build",
+    "build:firefox": "pnpm --filter @passluma/extension build:firefox",
+    "build:safari": "pnpm --filter @passluma/extension build:safari",
+    "build:desktop": "pnpm --filter @passluma/desktop build",
+    "package:firefox": "pnpm --filter @passluma/extension package:firefox",
+    "sync:safari": "pnpm --filter @passluma/extension sync:safari-resources",
+    "test:desktop:rust": "pnpm --filter @passluma/desktop rust:test",
     "typecheck": "pnpm -r --if-present run typecheck",
     "lint": "eslint .",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm build && node --test tests/security/manifest.test.mjs tests/integration/health.test.mjs",
-    "test:browser": "node --test --test-concurrency=1 tests/e2e/*.test.mjs"
+    "test:browser": "node --test --test-concurrency=1 tests/e2e/*.test.mjs",
+    "test:firefox": "node --test tests/e2e/firefox/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

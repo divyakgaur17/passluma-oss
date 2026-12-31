@@ -108,6 +108,57 @@ describe("background sender and action gates", () => {
     expect(
       isInlineSearchAllSenderValid(validSender, session, PAGES, now + 60_001),
     ).toBe(false);
+
+    // Firefox MV3 uses moz-extension:// origins and omits documentLifecycle.
+    const firefoxPages = {
+      inlineSearchPage: "moz-extension://ff-uuid-123/inline-search.html",
+      extensionOrigin: "moz-extension://ff-uuid-123",
+    };
+    const firefoxSender = {
+      url: "moz-extension://ff-uuid-123/inline-search.html#frame",
+      origin: "moz-extension://ff-uuid-123",
+      frameId: 7,
+      tab: { id: 10, active: true },
+    };
+    expect(isInlineSearchClaimSenderValid(firefoxSender, firefoxPages)).toBe(
+      true,
+    );
+    expect(
+      isInlineSearchAllSenderValid(firefoxSender, session, firefoxPages, now),
+    ).toBe(true);
+    expect(
+      isInlineSearchClaimSenderValid(
+        { ...validSender, documentLifecycle: "prerender" },
+        PAGES,
+      ),
+    ).toBe(false);
+    expect(
+      isInlineSearchAllSenderValid(
+        { ...validSender, documentLifecycle: "cached" },
+        session,
+        PAGES,
+        now,
+      ),
+    ).toBe(false);
+
+    // Safari Web Extension uses safari-web-extension:// origins and omits documentLifecycle.
+    const safariPages = {
+      inlineSearchPage:
+        "safari-web-extension://safari-uuid-456/inline-search.html",
+      extensionOrigin: "safari-web-extension://safari-uuid-456",
+    };
+    const safariSender = {
+      url: "safari-web-extension://safari-uuid-456/inline-search.html#frame",
+      origin: "safari-web-extension://safari-uuid-456",
+      frameId: 7,
+      tab: { id: 10, active: true },
+    };
+    expect(isInlineSearchClaimSenderValid(safariSender, safariPages)).toBe(
+      true,
+    );
+    expect(
+      isInlineSearchAllSenderValid(safariSender, session, safariPages, now),
+    ).toBe(true);
   });
 
   test("every popup requestVault action is permitted by canPageChangeVault or pre-auth gates", () => {

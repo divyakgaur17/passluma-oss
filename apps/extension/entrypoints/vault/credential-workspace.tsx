@@ -58,6 +58,7 @@ import {
   FloatingLabelTextarea,
   ModalDialog,
   PageHeader,
+  PassLumaLoader,
   SecureInput,
   StatusBanner,
   VaultCollectionIcon,
@@ -1915,14 +1916,11 @@ export function CredentialWorkspace({
           )}
         >
           {loading && !items.length ? (
-            <div role="status" className="vault-list-skeleton">
-              <span className="sr-only">Loading logins</span>
-              {[0, 1, 2].map((row) => (
-                <div key={row} aria-hidden="true">
-                  <i />
-                  <span />
-                </div>
-              ))}
+            <div className="flex min-h-[16rem] items-center justify-center py-12">
+              <PassLumaLoader
+                size="md"
+                label="Syncing your encrypted vault…"
+              />
             </div>
           ) : loadError && items.length === 0 ? (
             <EmptyState

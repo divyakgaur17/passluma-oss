@@ -1,20 +1,45 @@
 import * as oauth from "oauth4webapi";
 import type { AuthenticationResultType } from "@aws-sdk/client-cognito-identity-provider";
 import { origins, type AuthConfig } from "./config";
+import {
+  isSafariExtensionRuntime,
+  safariFetchCognitoJwks,
+} from "./safari-native-bridge";
 
 const requestOptions = {
   signal: () => AbortSignal.timeout(15000),
   // Cognito JWKS sends Cache-Control: public, max-age=86400 without Vary: Origin;
   // bypassing the HTTP cache avoids reusing a cached response missing CORS headers.
-  [oauth.customFetch]: (
+  // On Safari, if per-host Web Extension permissions block Cognito's JWKS host,
+  // fall back to the native SafariWebExtensionHandler (strictly allowlisted to
+  // Cognito's /.well-known/jwks.json endpoint) so RS256 verification still runs.
+  [oauth.customFetch]: async (
     url: string,
     options: oauth.CustomFetchOptions<string, BodyInit | undefined>,
-  ) =>
-    fetch(url, {
-      ...options,
-      body: options.body ?? null,
+  ) => {
+    const isJwks = url.endsWith("/.well-known/jwks.json");
+    const { body, ...restOptions } = options;
+    const init: RequestInit = {
+      ...restOptions,
+      ...(body !== undefined ? { body } : {}),
+      ...(isJwks ? { credentials: "omit" } : {}),
       cache: "no-store",
-    }),
+    };
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      if (isJwks && isSafariExtensionRuntime()) {
+        const native = await safariFetchCognitoJwks(url);
+        if (native) {
+          return new Response(native.body, {
+            status: native.status,
+            headers: { "content-type": native.contentType },
+          });
+        }
+      }
+      throw error;
+    }
+  },
 };
 
 function endpoints(config: AuthConfig) {

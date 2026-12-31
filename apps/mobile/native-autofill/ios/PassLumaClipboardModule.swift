@@ -1653,4 +1653,41 @@ final class PassLumaCredentialExchange {
     }
     return (nil, nil)
   }
+
+  /// Writes non-sensitive session state to the shared App Group so the iOS Safari
+  /// Web Extension (`SafariWebExtensionHandler`) knows whether the host app is signed in.
+  @objc(writeSafariSyncState:email:resolver:rejecter:)
+  func writeSafariSyncState(
+    _ signedIn: Bool,
+    email: String?,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter _: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let container = FileManager.default.containerURL(
+      forSecurityApplicationGroupIdentifier: "group.com.passluma.app"
+    ) else {
+      resolve(false)
+      return
+    }
+    let stateUrl = container.appendingPathComponent("passluma-sync-state.json")
+    if !signedIn {
+      try? FileManager.default.removeItem(at: stateUrl)
+      resolve(true)
+      return
+    }
+    var payload: [String: Any] = ["signedIn": true]
+    if let email = email?.trimmingCharacters(in: .whitespacesAndNewlines), !email.isEmpty {
+      payload["email"] = email
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload) else {
+      resolve(false)
+      return
+    }
+    do {
+      try data.write(to: stateUrl, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      resolve(true)
+    } catch {
+      resolve(false)
+    }
+  }
 }

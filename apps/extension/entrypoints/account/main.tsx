@@ -2,6 +2,7 @@ import {
   ActionToastViewport,
   useActionToast,
 } from "../../components/action-toast";
+import { browser } from "wxt/browser";
 import { useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { KeyRound, LogOut } from "lucide-react";
@@ -19,7 +20,17 @@ import {
   StatusBanner,
 } from "@passluma/ui";
 import { AuthScreenShell } from "../../components/auth-screen-shell";
-import { registration, registrationError } from "../../lib/registration";
+import { AccountSelector } from "../../components/account-selector";
+import {
+  EmailAuthError,
+  registration,
+  registrationError,
+} from "../../lib/registration";
+import {
+  safariEnsureOriginPermission,
+  safariEnsureOriginPermissions,
+  safariSupportsNativeNetwork,
+} from "../../lib/safari-native-bridge";
 import { accountSession, type AccountView } from "../../lib/account-session";
 import {
   applyThemePreference,
@@ -125,6 +136,8 @@ function readAccountRoute(inlineEnabled: boolean) {
 
 function Account() {
   const wantsFreshSignIn = window.location.hash === "#sign-in";
+  const forceEmailReverify =
+    new URLSearchParams(window.location.search).get("reverify") === "1";
   const [initialRoute] = useState(() =>
     readAccountRoute(Boolean(config?.inlineSignIn)),
   );
@@ -132,6 +145,14 @@ function Account() {
     "welcome" | "register" | "confirm" | "signin" | "signincode"
   >(initialRoute.screen);
   const [email, setEmail] = useState(initialRoute.email);
+  const [rememberedEmails, setRememberedEmails] = useState<string[]>([]);
+  const [useOtherAccount, setUseOtherAccount] = useState(() =>
+    Boolean(
+      initialRoute.email ||
+        new URLSearchParams(window.location.search).get("request") ||
+        forceEmailReverify,
+    ),
+  );
   const [confirmedEmail, setConfirmedEmail] = useState("");
   const [challenge, setChallenge] = useState<EmailChallenge>();
   const [cachedVault, setCachedVault] = useState(false);
@@ -235,12 +256,13 @@ function Account() {
       );
       try {
         const active = await source.current();
-        const rememberedEmail = active
-          ? undefined
-          : await source.trustedBrowserEmail().catch(() => undefined);
+        const trustedList = active
+          ? []
+          : await source.trustedBrowserEmails().catch(() => []);
         if (version !== request) return;
         setSession(active);
-        setHasRememberedBrowser(Boolean(rememberedEmail));
+        setRememberedEmails(trustedList);
+        setHasRememberedBrowser(trustedList.length > 0);
         if (active)
           timer = setTimeout(
             update,
@@ -289,6 +311,10 @@ function Account() {
     try {
       await action();
     } catch (cause) {
+      console.error(
+        "[PassLuma account]",
+        cause instanceof Error ? cause.name : typeof cause,
+      );
       showError(describe(cause));
     } finally {
       setBusy(false);
@@ -314,10 +340,21 @@ function Account() {
     if (!accounts || !config?.deviceEnrollment) return;
     let destination = "vault.html";
     if (config.browserSignIn && wantsFreshSignIn) {
-      const vault = await requestVault({ action: "status" });
-      if ("state" in vault && vault.state === "unlocked") {
-        const locked = await requestVault({ action: "lock" });
-        if ("error" in locked) throw new Error(locked.error);
+      const vault = await requestVault({ action: "status" }).catch(
+        () => undefined,
+      );
+      if (
+        vault &&
+        typeof vault === "object" &&
+        "state" in vault &&
+        vault.state === "unlocked"
+      ) {
+        const locked = await requestVault({ action: "lock" }).catch(
+          () => undefined,
+        );
+        if (locked && typeof locked === "object" && "error" in locked) {
+          throw new Error(locked.error);
+        }
       }
     }
     if (config.vaultApi && !config.browserSignIn && allowEnrollment) {
@@ -343,14 +380,68 @@ function Account() {
     window.location.replace(destination);
   }
 
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("request");
+    if (!id || screen !== "signin" || !accounts) return;
+    window.history.replaceState(null, "", "account.html#sign-in");
+    const key = `passluma.signIn.${id}`;
+    void run(async () => {
+      const pending = (await browser.storage.session.get(key))[key] as
+        | { email: string; expiresAt: number }
+        | undefined;
+      await browser.storage.session.remove(key);
+      if (pending && pending.expiresAt > Date.now() && typeof pending.email === "string") {
+        await submitEmail(pending.email, { interactive: false });
+      }
+    });
+  }, []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    void submitEmail(email, { interactive: true });
+  }
+
+  async function submitEmail(
+    address: string,
+    options?: { interactive?: boolean },
+  ) {
     if (!signup) return;
-    const normalizedEmail = email.trim();
+    const normalizedEmail = address.trim();
     setEmail(normalizedEmail);
-    void run(
+    await run(
       async () => {
         if (screen === "signin" && accounts) {
+          if (config?.browserSignIn && !forceEmailReverify) {
+            const trustedList = await accounts
+              .trustedBrowserEmails()
+              .catch(() => []);
+            const matched = trustedList.find(
+              (entry) => entry.toLowerCase() === normalizedEmail.toLowerCase(),
+            );
+            if (matched) {
+              window.location.replace(
+                `vault.html?account=${encodeURIComponent(matched)}`,
+              );
+              return;
+            }
+          }
+          const allAllowed = await safariEnsureOriginPermissions(
+            [config?.turnstileVerifyUrl, config?.profileEndpoint],
+            options,
+          );
+          const turnstileAllowed =
+            allAllowed ||
+            ((await safariEnsureOriginPermission(
+              config?.turnstileVerifyUrl,
+              options,
+            )) &&
+              (await safariSupportsNativeNetwork()));
+          if (!turnstileAllowed) {
+            throw new EmailAuthError(
+              "SafariSiteAccessRequiredException",
+              "Allow PassLuma on passluma.com in Safari Settings to complete security verification.",
+            );
+          }
           const next = await accounts.startInlineSignIn(normalizedEmail);
           if (next.mode === "verify") {
             navigate("signincode");
@@ -646,7 +737,7 @@ function Account() {
               disabled={busy}
               onClick={() => void login()}
             >
-              Sign in
+              Log in
             </Button>
           </>
         ) : !confirmedEmail ? (
@@ -673,7 +764,7 @@ function Account() {
               ? "Set up your vault"
               : "Sign in to PassLuma"
             : screen === "register"
-              ? "Create your account"
+              ? "Start using PassLuma for free"
               : screen === "confirm"
                 ? "Confirm your email"
                 : screen === "signincode"
@@ -683,7 +774,7 @@ function Account() {
         {screen !== "welcome" && (
           <p className="text-sm text-muted m-0">
             {screen === "register"
-              ? "Enter the email you’d like to use with PassLuma."
+              ? "Enter the email you’d like to associate with your PassLuma account."
               : screen === "signin"
                 ? "Enter your email to continue."
                 : screen === "signincode"
@@ -752,39 +843,82 @@ function Account() {
               )}
           </div>
         </div>
+      ) : screen === "signin" &&
+        !useOtherAccount &&
+        !forceEmailReverify &&
+        rememberedEmails.length > 0 ? (
+        <div className="space-y-5">
+          <AccountSelector
+            accounts={rememberedEmails}
+            selectedEmail={rememberedEmails[0]!}
+            disabled={busy}
+            onSelectAccount={(selected) => {
+              window.location.replace(
+                `vault.html?account=${encodeURIComponent(selected)}`,
+              );
+            }}
+            onUseOtherAccount={() => {
+              setEmail("");
+              setUseOtherAccount(true);
+            }}
+          />
+        </div>
       ) : (
         <form onSubmit={submit} className="space-y-5">
-          <div className="space-y-1.5">
-            <Input
-              floatingLabel="Email address"
-              id="account-email"
-              name="email"
-              type="email"
-              autoComplete="username"
-              enterKeyHint={
-                screen === "confirm" || screen === "signincode"
-                  ? undefined
-                  : "next"
-              }
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Enter your email address…"
-              required
-              autoFocus={screen === "register" || screen === "signin"}
-              value={email}
-              readOnly={screen === "confirm" || screen === "signincode"}
-              disabled={busy}
-              className={
-                screen === "confirm" || screen === "signincode"
-                  ? "h-11 text-muted"
-                  : "h-11"
-              }
-              onChange={(e) => {
-                setEmail(e.target.value);
-              }}
-            />
-          </div>
+          {screen === "signincode" ? (
+            <div className="pl-auth-account">
+              <p className="text-fg [overflow-wrap:anywhere]">{email}</p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setUseOtherAccount(rememberedEmails.length === 0);
+                  navigate("signin");
+                }}
+                className="pl-auth-link"
+              >
+                Log in with a different account
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Input
+                floatingLabel="Email address"
+                id="account-email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                enterKeyHint={screen === "confirm" ? undefined : "next"}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="Enter your email address…"
+                required
+                autoFocus={screen === "register" || screen === "signin"}
+                value={email}
+                readOnly={screen === "confirm"}
+                disabled={busy}
+                className={screen === "confirm" ? "h-11 text-muted" : "h-11"}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                }}
+              />
+              {screen === "signin" &&
+                !forceEmailReverify &&
+                rememberedEmails.length > 0 && (
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setUseOtherAccount(false)}
+                      className="pl-auth-link"
+                    >
+                      Select a saved account
+                    </button>
+                  </div>
+                )}
+            </div>
+          )}
           {(screen === "confirm" || screen === "signincode") && (
             <div className="space-y-1.5">
               <Input
@@ -832,6 +966,16 @@ function Account() {
                     onClick={() =>
                       void run(async () => {
                         if (screen === "signincode" && accounts) {
+                          const allowed =
+                            await safariEnsureOriginPermission(
+                              config?.turnstileVerifyUrl,
+                            );
+                          if (!allowed) {
+                            throw new EmailAuthError(
+                              "SafariSiteAccessRequiredException",
+                              "Allow PassLuma on passluma.com in Safari Settings to complete security verification.",
+                            );
+                          }
                           const next = await accounts.startInlineSignIn(email);
                           if (next.mode === "verify") {
                             setChallenge({
@@ -876,7 +1020,7 @@ function Account() {
               {screen === "register"
                 ? busy
                   ? "Sending…"
-                  : "Send confirmation code"
+                  : "Next"
                 : screen === "signin"
                   ? busy
                     ? "Sending…"

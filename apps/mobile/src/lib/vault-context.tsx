@@ -134,6 +134,7 @@ import {
   hasHardwareDPoPKey,
   setNativeAutoLockTimeoutMs,
   setNativeUnlockedSession,
+  writeIosSafariSyncState,
 } from "./native-autofill";
 import {
   clearPinVaultKey,
@@ -478,6 +479,13 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       });
     }
   }, [mobilePrefs.showRichIcons]);
+
+  useEffect(() => {
+    void writeIosSafariSyncState(
+      authState === "VAULT_UNLOCKED",
+      authState === "VAULT_UNLOCKED" ? email : null,
+    );
+  }, [authState, email]);
 
   const owner = useMemo<VaultOwner | null>(
     () =>

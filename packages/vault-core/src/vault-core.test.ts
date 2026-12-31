@@ -428,12 +428,12 @@ describe("origin matching and local site visuals", () => {
       {
         itemId: "anvi",
         editToken: "t1",
-        plaintext: { username: "anvieximjodhpur@gmail.com" },
+        plaintext: { username: "carol@example.com" },
       },
       {
         itemId: "social",
         editToken: "t2",
-        plaintext: { username: "Socialekkis" },
+        plaintext: { username: "Socialtest" },
       },
       {
         itemId: "divya",
@@ -448,7 +448,7 @@ describe("origin matching and local site visuals", () => {
         editToken: "t4",
         plaintext: {
           username: "work-user",
-          alternateUsername: "divya.alt@example.test",
+          alternateUsername: "alice.alt@example.test",
         },
       },
       {
@@ -479,7 +479,7 @@ describe("origin matching and local site visuals", () => {
     // Local-part match works only when the saved login has no conflicting domain email.
     expect(
       prioritizeInlineAutofillCredentials(items, {
-        primaryHints: ["socialekkis@gmail.com"],
+        primaryHints: ["socialtest@example.com"],
       }).map((entry) => entry.item.itemId),
     ).toEqual(["social", "anvi", "divya", "alt", "yahoo"]);
 
@@ -495,13 +495,13 @@ describe("origin matching and local site visuals", () => {
     expect(
       prioritizeInlineAutofillCredentials(items, {
         preferredItem: { itemId: "anvi", editToken: "t1" },
-        primaryHints: ["divya.alt@example.test"],
+        primaryHints: ["alice.alt@example.test"],
       }).map((entry) => ({
         id: entry.item.itemId,
         matchedIdentifier: entry.matchedIdentifier,
       })),
     ).toEqual([
-      { id: "alt", matchedIdentifier: "divya.alt@example.test" },
+      { id: "alt", matchedIdentifier: "alice.alt@example.test" },
       { id: "anvi", matchedIdentifier: undefined },
       { id: "social", matchedIdentifier: undefined },
       { id: "divya", matchedIdentifier: undefined },
@@ -510,8 +510,8 @@ describe("origin matching and local site visuals", () => {
 
     expect(
       prioritizeInlineAutofillCredentials(items, {
-        stepHint: "Socialekkis",
-        secondaryHints: ["anvieximjodhpur@gmail.com"],
+        stepHint: "Socialtest",
+        secondaryHints: ["carol@example.com"],
       }).map((entry) => entry.item.itemId),
     ).toEqual(["social", "anvi", "divya", "alt", "yahoo"]);
 

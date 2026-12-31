@@ -14,6 +14,10 @@ import {
 } from "@aws-sdk/client-cognito-identity-provider";
 import type { AuthConfig } from "./config";
 import { EmailAuthError } from "./registration";
+import {
+  isSafariExtensionRuntime,
+  safariFetchEmailAuth,
+} from "./safari-native-bridge";
 import { inlineSession, type OnlineSession } from "./sign-in";
 
 export class BrowserVerificationRequired extends Error {}
@@ -29,7 +33,7 @@ export type EmailStartResult =
   | { mode: "signin"; challenge: EmailChallenge }
   | { mode: "register"; email: string };
 
-function mapEmailAuthError(code: unknown) {
+function mapEmailAuthError(code: unknown, status?: number) {
   switch (code) {
     case "human_verification_required":
       return new EmailAuthError(
@@ -69,8 +73,70 @@ function mapEmailAuthError(code: unknown) {
         "SignInUnavailableException",
         "Email sign-in is unavailable.",
       );
+    case "unavailable":
+      return new EmailAuthError(
+        "ServiceUnavailableException",
+        "PassLuma sign-in service is temporarily unavailable.",
+      );
     default:
+      if (typeof status === "number" && status >= 500) {
+        return new EmailAuthError(
+          "ServiceUnavailableException",
+          "PassLuma sign-in service is temporarily unavailable.",
+        );
+      }
       return new Error("Email sign-in is unavailable");
+  }
+}
+
+async function postEmailAuth(
+  url: string,
+  payload: Record<string, unknown>,
+): Promise<{
+  ok: boolean;
+  status: number;
+  result: Record<string, unknown> | undefined;
+}> {
+  const body = JSON.stringify(payload);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      credentials: "omit",
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    let result: Record<string, unknown> | undefined;
+    try {
+      result = (await response.json()) as Record<string, unknown>;
+    } catch {
+      result = undefined;
+    }
+    return { ok: response.ok, status: response.status, result };
+  } catch (error) {
+    if (isSafariExtensionRuntime()) {
+      const native = await safariFetchEmailAuth(url, body);
+      if (native) {
+        let result: Record<string, unknown> | undefined;
+        try {
+          result = JSON.parse(native.body) as Record<string, unknown>;
+        } catch {
+          result = undefined;
+        }
+        return {
+          ok: native.status >= 200 && native.status < 300,
+          status: native.status,
+          result,
+        };
+      }
+      throw new EmailAuthError(
+        "SafariApiAccessRequiredException",
+        "Allow PassLuma on api.passluma.com in Safari Settings, then try again.",
+      );
+    }
+    throw error;
   }
 }
 
@@ -112,29 +178,15 @@ export function inlineAuth(config: AuthConfig) {
     ): Promise<EmailStartResult> {
       const address = email.trim();
       if (config.emailAuthStart && config.profileEndpoint) {
-        const response = await fetch(
+        const { ok, status, result } = await postEmailAuth(
           config.profileEndpoint + "/api/v1/auth/email/start",
           {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: address,
-              ...(turnstileToken ? { turnstileToken } : {}),
-            }),
-            credentials: "omit",
-            redirect: "error",
-            cache: "no-store",
-            signal: AbortSignal.timeout(15000),
+            email: address,
+            ...(turnstileToken ? { turnstileToken } : {}),
           },
         );
-        let result: Record<string, unknown> | undefined;
-        try {
-          result = (await response.json()) as Record<string, unknown>;
-        } catch {
-          result = undefined;
-        }
-        if (!response.ok) {
-          throw mapEmailAuthError(result?.error);
+        if (!ok) {
+          throw mapEmailAuthError(result?.error, status);
         }
         if (
           result?.mode === "register" &&
@@ -293,44 +345,42 @@ export function inlineAuth(config: AuthConfig) {
 
     async complete(challenge: EmailChallenge, code: string) {
       if ((challenge.verify || !challenge.session) && config.profileEndpoint) {
-        const response = await fetch(
+        const { ok, status, result } = await postEmailAuth(
           config.profileEndpoint + "/api/v1/auth/email/verify",
           {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: challenge.email.trim(),
-              code: code.trim(),
-              ...(challenge.challengeToken
-                ? { challengeToken: challenge.challengeToken }
-                : {}),
-            }),
-            credentials: "omit",
-            redirect: "error",
-            cache: "no-store",
-            signal: AbortSignal.timeout(15000),
+            email: challenge.email.trim(),
+            code: code.trim(),
+            ...(challenge.challengeToken
+              ? { challengeToken: challenge.challengeToken }
+              : {}),
           },
         );
-        let result: Record<string, unknown> | undefined;
-        try {
-          result = (await response.json()) as Record<string, unknown>;
-        } catch {
-          result = undefined;
-        }
-        if (!response.ok) {
-          throw mapEmailAuthError(result?.error);
+        if (!ok) {
+          throw mapEmailAuthError(result?.error, status);
         }
         const expectedEmail =
           typeof result?.email === "string" && result.email.trim()
             ? result.email.trim()
             : challenge.email;
-        return verifyEmail(
-          await inlineSession(
-            config,
-            result?.authenticationResult as Parameters<typeof inlineSession>[1],
-          ),
-          expectedEmail,
-        );
+        try {
+          return verifyEmail(
+            await inlineSession(
+              config,
+              result?.authenticationResult as Parameters<typeof inlineSession>[1],
+            ),
+            expectedEmail,
+          );
+        } catch (cause) {
+          if (cause instanceof EmailAuthError) throw cause;
+          console.error(
+            "[PassLuma auth] Session verification failed:",
+            cause instanceof Error ? cause.name : typeof cause,
+          );
+          throw new EmailAuthError(
+            "SessionVerificationException",
+            "Couldn't verify the sign-in session.",
+          );
+        }
       }
       if (!challenge.session) {
         throw new Error("Email sign-in is unavailable");
